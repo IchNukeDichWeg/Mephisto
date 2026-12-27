@@ -131,13 +131,16 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
 
 // ---- after the review of one game the setup folds away; "Change game", a new game and a batch open it
 {
-    const page = () => { const els = {}; return (id) => (els[id] ||= {id, set: new Set(id === 'rv_change' ? ['hidden'] : []), value: '', scrollIntoView() { c.scrolled++; }, focus() { c.focused = id; }, classList: {toggle(k, on) { els[id].set[on ? 'add' : 'delete'](k); }}}); };
+    const page = () => { const els = {}; return (id) => (els[id] ||= {id, set: new Set(id === 'rv_change' ? ['hidden'] : []), value: '', textContent: '', scrollIntoView() { c.scrolled = id; }, focus() { c.focused = id; }, classList: {toggle(k, on) { els[id].set[on ? 'add' : 'delete'](k); }}}); };
     const c = reviewWorld(['folded', 'foldSetup', 'changeGame', 'showReport', 'loadPgnText', 'restoreReport', 'awayStatus'], {vars: 'var report = null, batchReports = null, running = false, boxText = "x", boxPick = "0", fourpcReport = null, board4pc = null;',
-        $: page(), scrolled: 0, focused: null, parsePgnBox() {}, renderReport() {}, renderBatch() {}, runButtons() {}, note() {}});
+        $: page(), scrolled: null, focused: null, parsePgnBox() {}, renderReport() {}, renderBatch() {}, runButtons() {}, note() {}});
     const look = () => [...['rv-game', 'rv-analysis'].map(id => c.$(id).set.has('rv-fold')), !c.$('rv_change').set.has('hidden')];
     const end = (report, batch = null) => { c.report = report; c.batchReports = batch; vm.runInContext('showReport()', c); return look(); };
     const FOLDED = [true, true, true], OPEN = [false, false, false];
     eq('fold: one game folds the setup, a batch or a chess.com review does not', [end({}), end({}, [1, 2]), end({ccr: true})], [FOLDED, OPEN, OPEN]);
+    const seen = (said, ...run) => { c.$('rv_pgn_status').textContent = said; end(...run); return c.scrolled; };
+    eq('the end of a run scrolls to its own line when it said something, else to the report', [seen('Classified by', {}), seen('', {}), seen('2 games read.', {}, [1, 2])],
+        ['rv_pgn_status', 'rv-report', 'rv-report']);
     end({});
     vm.runInContext('changeGame()', c);
     eq('fold: "Change game" opens it and goes to the PGN box', [look(), c.focused], [OPEN, 'rv_pgn']);

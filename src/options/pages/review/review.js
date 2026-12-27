@@ -2156,7 +2156,9 @@ function changeGame() {
 // the end of a run; it may end while another options page is open
 function showReport() {
     foldSetup(!batchReports && !report.ccr);
-    $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    // what the run said stands right over the report: scrolled to the report alone, it was just out of sight
+    const line = $('rv_pgn_status');
+    (folded && line?.textContent ? line : $('rv-report'))?.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 function endRun(rig) {
     disposeRig(rig);
