@@ -27,7 +27,7 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
         c.engine = {analyse: async () => { c.asked++; return {lines: [{cp: 20, mate: null, pv: ['a2a3']}], depth: 10}; }};
         const game = c.MephistoReviewCore.parsePgn('1. e4 { [%eval 0.2] } e5 { [%eval 0.2] } 2. Nf3 { [%eval 0.2] } Nc6 { [%eval 0.2] } *')[0];
         c.game = game; c.classifier = forClassifier;
-        const built = await vm.runInContext('runReview(game, {opts: {variant: "chess", multipv: 2}, engine, engines: [engine], forClassifier: classifier}, () => {})', c);
+        const built = await vm.runInContext('runReview(game, {opts: {variant: "chess", multipv: 2}, engines: [engine], forClassifier: classifier}, () => {})', c);
         return {asked: c.asked, lines: built.positions.map(p => p.lines[0].pv.length)};
     };
     eq('carried evaluations: a normal review searches only what the PGN does not answer', (await run(false)).asked, 1);

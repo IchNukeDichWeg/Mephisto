@@ -271,9 +271,9 @@ async function runReview(game, rig, onProgress) {
     // The passes are independent (both read `positions` only) on separate engines, so they overlap:
     // 25 positions at 400 ms, Maia 1500, one thread: 25.4 s serial -> 12.8 s, identical reports.
     // N engines share one queue; progress counts COMPLETED positions, which never jump around.
-    const pool = rig.engines?.length ? rig.engines : [rig.engine];
-    // every engine of the rig starts this game clean (a batch reuses the rig across games)
-    await Promise.all([...pool, rig.human].filter(e => e && e.newGame).map(e => e.newGame()));
+    const pool = rig.engines;
+    // a batch reuses the rig across games; the search engines start every position clean (below)
+    await rig.human?.newGame?.();
     let nextPos = 0;
     // One worker failed, so the pass has: the others take no further position.
     let poolFailed = false;
@@ -458,9 +458,7 @@ async function startRig(override, rules) {
     // one failing to start is not fatal while another runs: the pass just goes that much slower
     if (failed) note(tr('rv.engines_failed', '{failed} of {n} engines did not start ({e}) - running with {k}.',
         {failed, n: wantWorkers, e: firstErr?.message || firstErr, k: engines.length}), true);
-    const engine = engines[0];
     opts.workers = engines.length;
-    activeEngine = engine;
     activeEngines = engines;   // Stop and pagehide address the pool, not just engines[0]
     let human = null;
     // the Maia nets know one game: any other rules run without a human pass
@@ -482,7 +480,7 @@ async function startRig(override, rules) {
             human = null;
         }
     }
-    return {opts, engine, engines, human, forClassifier: !!override};
+    return {opts, engines, human, forClassifier: !!override};
 }
 
 // 4-player review: the host replays the PGN4 with the engine's rules, and the SHARED classifier grades
@@ -621,9 +619,7 @@ function show4pcPly(ply) {
 
 function disposeRig(rig) {
     for (const e of (rig?.engines || [])) { try { e.dispose(); } catch (err) { /* */ } }
-    try { rig?.engine?.dispose(); } catch (e) { /* */ }
     try { rig?.human?.dispose(); } catch (e) { /* */ }
-    activeEngine = null;
     activeEngines = [];
 }
 
@@ -674,7 +670,6 @@ function assemble(game, positions, moves, book, opts) {
         m.cpLoss = Math.max(0, Math.min(LOSS_CAP, m.evalBefore - m.evalAfter));
         m.acc = Core.moveAccuracy(m.winBefore, m.winAfter);
         m.best = before.lines[0].pv[0];
-        m.depth = before.depth;
 
         const idx = before.lines.findIndex(l => l.pv[0] === m.uci);
         m.rank = idx >= 0 ? idx + 1 : null;
@@ -3151,7 +3146,7 @@ function wireRunButtons() {
         cancel = true;
         // An unbounded search never returns on its own: interrupt it on EVERY engine of the pool, or N-1
         // keep searching after "Stopped.".
-        for (const e of (activeEngines.length ? activeEngines : [activeEngine])) try { e?.stopSearch?.(); } catch (err) { /* already gone */ }
+        for (const e of activeEngines) try { e?.stopSearch?.(); } catch (err) { /* already gone */ }
         note(stoppingNote());
     });
     $('rv_export').addEventListener('click', () => exportHtml($('rv_export')));
@@ -3352,8 +3347,7 @@ function stopOnUnload() {
     endRetry(false);   // a Retry or practice search is an engine too
     practice.stop();
     // the whole pool, or a closed tab orphans workers 1..N-1
-    for (const e of (activeEngines.length ? activeEngines : [activeEngine])) try { e?.dispose(); } catch (err) { /* already gone */ }
-    activeEngine = null;
+    for (const e of activeEngines) try { e?.dispose(); } catch (err) { /* already gone */ }
     activeEngines = [];
 }
 

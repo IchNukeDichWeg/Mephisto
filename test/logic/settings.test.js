@@ -4108,8 +4108,8 @@ const G7 = (() => {
         ok('REVIEW-NEWGAME: newGame sends ucinewgame then isready, and resolves on readyok', JSON.stringify(before) === '["ucinewgame","isready"]' && v === 'resolved', [before, v]);
     }).catch(e => { fails++; console.log('FAIL REVIEW-NEWGAME threw: ' + e); });
     const i = rj.indexOf('async function runReview(game, rig, onProgress) {'), j = rj.indexOf('const enginePass = (async () => {', i);
-    ok('REVIEW-NEWGAME: runReview resets the whole pool and the human model before the first search of each game',
-       i > 0 && j > i && /await Promise\.all\(\[\.\.\.pool, rig\.human\]\.filter\(e => e && e\.newGame\)\.map\(e => e\.newGame\(\)\)\);/.test(rj.slice(i, j))
+    ok('REVIEW-NEWGAME: runReview resets the human model before the first search of each game',
+       i > 0 && j > i && /await rig\.human\?\.newGame\?\.\(\);/.test(rj.slice(i, j))
        && /class NativeEngine \{[\s\S]*async newGame\(\) \{\}/.test(ej));
     // ...and EVERY POSITION starts clean too: with several engines, which positions an engine had
     // searched before (its hash) depended on timing, so a depth review graded differently run to run

@@ -162,10 +162,8 @@ function strengthEstimateOver(records, bands) {
     const near = curve.filter(r => best.ll - r.ll <= 2).map(r => r.band);
     // the three closest bands by top-1, top-2 and top-3 match; ties break toward the better likelihood
     const rank = (key) => curve.slice().sort((a, b) => (b[key] - a[key]) || (b.ll - a.ll)).slice(0, 3);
-    const top3 = rank('match');
     return {best: best.band, n: records.length, low: Math.min(...near), high: Math.max(...near),
-            curve, top3, top3in2: rank('match2'), top3in3: rank('match3'),
-            bestMatch: top3[0]?.band ?? best.band};
+            curve, top3: rank('match'), top3in2: rank('match2'), top3in3: rank('match3')};
 }
 
 function strengthForSide(rec, side, bands, phases) {

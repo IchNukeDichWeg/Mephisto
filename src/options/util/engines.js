@@ -123,7 +123,6 @@ let nativeAvailable = null; // engine id -> true / false / null (no answer in ti
 let batchReports = null;    // every game's report, when a batch was run
 // The engines searching, so closing the tab can shut them down: the worker frees only a PANEL's
 // engine on tab close, and Stop must reach every worker of the pool, not just engines[0].
-let activeEngine = null;
 let activeEngines = [];
 
 const $ = (id) => document.getElementById(id);

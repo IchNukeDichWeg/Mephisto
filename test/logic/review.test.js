@@ -1072,7 +1072,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             assemble: (g, p, m, book) => ({book}), strengthPass: async () => null, strengthKind: () => null});
         vm.runInContext(fn('tr') + fn('runReview'), c);
         const e = {analyse: async () => ({lines: [], depth: 1})};
-        try { return (await c.runReview({tags: {}}, {opts: {variant}, engine: e}, () => {})).book; }
+        try { return (await c.runReview({tags: {}}, {opts: {variant}, engines: [e]}, () => {})).book; }
         catch (err) { return {err: String(err.message || err)}; }
     };
     const res = {chess: await run('chess'), unset: await run(undefined)};
@@ -1288,7 +1288,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                            start: async () => { if (failAt.includes(n)) throw new Error('net did not load'); }};
                 made.push(e); return e;
             }});
-        vm.runInContext('var activeEngine = null, activeEngines = [];' + startRigSrc, c);
+        vm.runInContext('var activeEngines = [];' + startRigSrc, c);
         let rig = null, err = null;
         try { rig = await c.startRig(); } catch (e) { err = e; }
         return {made, rig, err};
@@ -1660,7 +1660,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                 stopSearch(){ this.cur && this.cur(2); } }
             self.go = async (stopAt) => {
                 const engines = [new Fake(), new Fake()];
-                const rig = {opts: {variant: 'chess', multipv: 1}, engines, engine: engines[0], human: null};
+                const rig = {opts: {variant: 'chess', multipv: 1}, engines, human: null};
                 const game = {moves: ['e4','e5','Nf3','Nc6','Bb5','a6','Ba4','Nf6'].map(san => ({san})), tags: {}};
                 let fired = false;
                 try {
@@ -2945,7 +2945,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         vm.runInContext(fn('STRENGTH_MIN_MOVES') + fn('tr') + fn('runReview'), c);
         const human = {analyse: async () => { if (!humanOk) throw new Error('engine did not answer in time'); return {lines: []}; }};
         const e = {analyse: async () => ({lines: [], depth: 1})};
-        await c.runReview({tags: {}}, {opts: {variant: 'chess'}, engine: e, human}, () => {});
+        await c.runReview({tags: {}}, {opts: {variant: 'chess'}, engines: [e], human}, () => {});
         return {swept, human};
     };
     let h = await run(false);
@@ -3757,10 +3757,10 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const st = E(`(() => { const rec = [1,2,3,4].map(i => ({ply: i*2, color: 'w', san: 'x', uci: 'u'+i, prob: {1000: 0.1, 1500: i % 2 ? 0.5 : 0.2, 2000: 0.3},
             top: {1000: {uci: 'a', prob: 0.4}, 1500: {uci: 'u'+i, prob: 0.5}, 2000: {uci: 'b', prob: 0.6}}, rank: {1000: 3, 1500: 1, 2000: i === 1 ? 2 : null}}));
         const o = strengthEstimateOver(rec, [1000, 1500, 2000]); const s = strengthForSide(rec, 'w', [1000, 1500, 2000], {mid: 4, end: 7});
-        return {o: [o.best, o.low, o.high, o.n, o.bestMatch, o.curve.map(c => [c.band, +c.ll.toFixed(3), c.hit, c.hit2, c.hit3]), o.top3.map(c => c.band), o.top3in3.map(c => c.band)],
+        return {o: [o.best, o.low, o.high, o.n, o.curve.map(c => [c.band, +c.ll.toFixed(3), c.hit, c.hit2, c.hit3]), o.top3.map(c => c.band), o.top3in3.map(c => c.band)],
                 s: [s.winner, s.rival, s.evidence.map(e => [e.ply, +e.contrib.toFixed(4)]), s.phases], none: strengthForSide(rec, 'b', [1000], {}), empty: strengthEstimateOver([], [1])}; })()`);
     eq('G4: strengthEstimateOver picks the least surprised band, its support interval and the match rankings',
-        st.o, [1500, 1500, 2000, 4, 1500, [[1000, -9.21, 0, 0, 4], [1500, -4.605, 4, 4, 4], [2000, -4.816, 0, 1, 1]], [1500, 2000, 1000], [1500, 1000, 2000]]);
+        st.o, [1500, 1500, 2000, 4, [[1000, -9.21, 0, 0, 4], [1500, -4.605, 4, 4, 4], [2000, -4.816, 0, 1, 1]], [1500, 2000, 1000], [1500, 1000, 2000]]);
     eq('G4: strengthForSide names the rival band and the moves that separated them, and needs three moves a side',
         [st.s, st.none, st.empty], [[1500, 2000, [[2, 0.5108], [6, 0.5108]], {opening: null, middlegame: null, endgame: null}], null, null]);
     eq('G4: buildCcrReport maps their classes, keeps no cp loss and puts each score on the position after the move',
@@ -3964,7 +3964,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const c = vm.createContext({Math, String, cfg: (k) => store[k], note() {}, ENGINES: [], RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'f',
             rvChessVariant: () => 'chess', variantLabel: String, takesRating: () => false, ratingFor: String,
             makeEngine: (id, o) => { made.push(o.threads); return {start: async () => {}, dispose() {}}; }});
-        vm.runInContext('var activeEngine = null, activeEngines = [];' + startRigSrc, c);
+        vm.runInContext('var activeEngines = [];' + startRigSrc, c);
         await c.startRig(override);
         return made;
     };
@@ -3997,7 +3997,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const c = vm.createContext({Math, String, cfg: (k) => store[k], note() {}, ENGINES: [], RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'f',
             rvChessVariant: () => 'chess', variantLabel: String, takesRating: () => false, ratingFor: String,
             makeEngine: (id, o) => { got = o.multipv; return {start: async () => {}, dispose() {}}; }});
-        vm.runInContext('var activeEngine = null, activeEngines = [];' + startRigSrc, c);
+        vm.runInContext('var activeEngines = [];' + startRigSrc, c);
         await c.startRig(override);
         return got;
     };
