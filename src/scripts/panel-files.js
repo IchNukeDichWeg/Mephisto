@@ -29,5 +29,6 @@ const PANEL_FILES = [
     'src/popup/screen-follow.js',
     'src/popup/human-play.js',
     'src/popup/move-reason.js',
+    'src/popup/premove.js',
     'src/popup/popup.js',
 ];

@@ -27,6 +27,7 @@ const popup = {
     get ENGINE_CLIENT() { return ENGINE_CLIENT; },
     get err_line() { return err_line; },
     get esc_html() { return esc_html; },
+    get explorer_out_of_book() { return explorer_out_of_book; },
     get fen_cache() { return fen_cache; },
     get FEN_PLACEMENT_RE() { return FEN_PLACEMENT_RE; },
     get flip_fen_turn() { return flip_fen_turn; },
@@ -56,6 +57,8 @@ const popup = {
     get on_computer_play_page() { return on_computer_play_page; },
     get ONE_PASS_ENGINES() { return ONE_PASS_ENGINES; },
     get opp_spend() { return opp_spend; },
+    get own_book() { return own_book; },
+    get own_book_absent() { return own_book_absent; },
     get page_published_placement() { return page_published_placement; },
     get PANEL_ASSETS() { return PANEL_ASSETS; },
     get PANEL_BOOTED() { return PANEL_BOOTED; },
@@ -66,7 +69,12 @@ const popup = {
     get phase_metrics() { return phase_metrics; },
     get PHASE_MIDGAME_PIECES() { return PHASE_MIDGAME_PIECES; },
     get PHASE_MIXEDNESS_THRESHOLD() { return PHASE_MIXEDNESS_THRESHOLD; },
+    get piece_count() { return piece_count; },
+    get player_book_at() { return player_book_at; },
+    get premove_lines() { return premove_lines; },
+    get premove_reply_playable() { return premove_reply_playable; },
     get premove_tracker() { return premove_tracker; },
+    get pv_moves() { return pv_moves; },
     get rotate_fen_180() { return rotate_fen_180; },
     get run_bot_trick() { return run_bot_trick; },
     get search_active() { return search_active; },
@@ -79,15 +87,16 @@ const popup = {
     get tablebase_data() { return tablebase_data; },
     get threat_human_elo() { return threat_human_elo; },
     get turn() { return turn; },
-    copy_diagnostics, copy_to_button, current_pgn, draw_moves, engine_to_return_to, format_nps, fresh_timing,
-    game_fullmove, game_replay, hold_idle_reason, hold_position, hz_maia_probs, line_color, line_cp_ours,
-    lines_share_one_eval, lookup_cooling, manual_play, mate_answer, move_answer, move_owners_off,
-    native_error_detail, native_host_missing, native_send, notate, other_rules, our_side, panel_body,
-    panel_reload, premove_reply_playable, push_config, pv_walk_back, pv_walk_forward, replay_holds,
-    request_clear_hint, request_console_log, request_draw_hint, request_remote_configure, resolve_click_tab,
-    review_game, score_answer, send_engine_uci, send_to_active_tab, set_detection_status, set_html,
-    set_idle_reason, set_text, setup_fen_msg, stored_engine, tablebase_category_for_us, toggle_calculating,
-    toggle_compact, update_best_move, update_evaluation
+    copy_diagnostics, copy_to_button, current_pgn, draw_moves, engine_to_return_to, explorer_enabled,
+    format_nps, fresh_timing, game_fullmove, game_replay, hold_idle_reason, hold_position, hz_maia_probs,
+    line_color, line_cp_ours, lines_share_one_eval, lookup_cooling, maia2_kick, manual_play, mate_answer,
+    move_answer, move_owners_off, native_error_detail, native_host_missing, native_send, notate, other_rules,
+    our_side, panel_body, panel_reload, push_config, pv_walk_back, pv_walk_forward, replay_holds,
+    request_automove, request_clear_hint, request_console_log, request_double_premove, request_draw_hint,
+    request_remote_configure, resolve_click_tab, review_game, score_answer, send_engine_uci, send_to_active_tab,
+    set_detection_status, set_html, set_idle_reason, set_text, setup_fen_msg, stored_engine,
+    tablebase_category_for_us, tablebase_enabled, tablebase_max_men, toggle_calculating, toggle_compact,
+    update_best_move, update_evaluation
 };
 
 // the tab this panel serves; every message is scoped to it, so a background tab's panel can't drive another
@@ -2847,20 +2856,8 @@ function store_engine_line(line) {
     schedule_line_paint();
 }
 
-// premove: track each line's reply stability across the certification depths
-function track_premove_line(lineInfo, pvIdx) {
-    if (!(config.premove && lineInfo.pv && pvIdx < premove_lines && Number.isInteger(lineInfo.depth))) return;
-    const pvFull = pv_moves(lineInfo.pv);   // whole, for the deep premove chain
-    const [pred, reply = ''] = pvFull, pair = `${pred} ${reply}`;
-    const line = premove_tracker.lines[pvIdx] || (premove_tracker.lines[pvIdx] = {});
-    if (lineInfo.depth === premove_cert_prev()) line.dPrev = pair;
-    if (lineInfo.depth === premove_cert_last()) line.dLast = pair;
-    Object.assign(line, {latest: pair, pred, reply, pvFull, depth: lineInfo.depth});
-    if (pvIdx === 0) {
-        maybe_premove_forced_reply(line);
-        maia2_kick(line); // Maia lines have no reply; ask the net for ours
-    }
-}
+const {track_premove_line, premove_reply_playable, maybe_premove_forced_reply, forced_chain, pv_walk_moves,
+    premove_instant_reply} = self.MephistoParts.premove(popup);
 
 const {cross_check_position, illegal_scrape_reason, is_legal_position, apply_page_rights, apply_castling_rights,
     parse_position_from_response} = self.MephistoParts.positionCheck(popup);
@@ -2874,283 +2871,6 @@ function move_dropped_text(reason) {
     const piece = {p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king'}[String(vars.piece || '').toLowerCase()];
     if (piece) vars.piece = i18n('piece.' + piece, piece[0].toUpperCase() + piece.slice(1));
     return i18n(reason.key, reason.text || '', vars);
-}
-
-// Premove certification window. While the opponent thinks we certify a reply to their PREDICTED move;
-// it fires only if the new position is exactly the predicted one. A pair is trusted once identical at
-// depth N-1, N and the latest depth. N = 14 was measured (pairs stable at 6-10 still flipped by 14);
-// it used to be a dial, and lowering it only armed premoves the engine went on to abandon.
-const PREMOVE_CERT_DEPTH = 14;
-function premove_cert_last() { return PREMOVE_CERT_DEPTH; }
-function premove_cert_prev() { return premove_cert_last() - 1; }
-
-// shared by both `info depth` parsers (WASM and native) so the gates cannot drift
-function premove_certified(line) {
-    if (!line) return false;
-    // a line with no reply never certifies (Maia's one-move pv; consumers assume line.reply is playable)
-    if (!is_uci(line.reply)) return false;
-    // Maia second inference: no depth window to stabilize; all safety is premove_is_safe's
-    if (line.maia2) return true;
-    // The opponent's ONLY legal move is a rules fact, so the pair needn't be stable, but our reply is a
-    // judgement and must reach the first checkpoint. Not in Crazyhouse (chess.js lists no drops).
-    if (line.pred && premove_tracker.fen && config.variant !== 'crazyhouse') {
-        // asked once per position (each has its own premove_tracker): this runs on every info line
-        if (premove_tracker.only === undefined) {
-            premove_tracker.only = null;
-            try {
-                const legal = new Chess(config.variant, premove_tracker.fen).moves({verbose: true});
-                if (legal.length === 1) premove_tracker.only = `${legal[0].from}${legal[0].to}${legal[0].promotion || ''}`;
-            } catch (e) { /* unparseable variant: the depth window decides */ }
-        }
-        if (premove_tracker.only === line.pred) return line.depth >= premove_cert_prev();
-    }
-    return line.depth >= premove_cert_last()
-        && !!line.dPrev && line.dPrev === line.dLast && line.dPrev === line.latest;
-}
-
-// Final gate before any premove reply is clicked: it must move OUR piece, and on our turn be legal now
-// (a stale chain once clicked the opponent's move and got stuck).
-function premove_reply_playable(fen, uci) {
-    // Crazyhouse drop (N@d5): own turn only, empty square, no pawn on rank 1/8 (this chess.js allows both);
-    // the content script checks the pocket.
-    if (/^[PNBRQ]@[a-h][1-8]$/.test(uci ?? '')) {
-        if (config.variant !== 'crazyhouse') return false;
-        try {
-            const our = (our_side() === 'white') ? 'w' : 'b';
-            const to = uci.slice(2, 4), chess = new Chess(config.variant, fen);
-            if (fen.split(' ')[1] !== our || chess.get(to)) return false;
-            if (uci[0] === 'P' && /[18]$/.test(to)) return false;
-            return !!chess.moveUci(uci);
-        } catch (e) { return false; }
-    }
-    if (!is_uci(uci)) return false;
-    try {
-        const chess = new Chess(config.variant, fen);
-        const our = (our_side() === 'white') ? 'w' : 'b';
-        const piece = chess.get(uci.slice(0, 2));
-        if (!piece || piece.color !== our) return false;
-        if (fen.split(' ')[1] === our) {                 // our turn: legal now
-            chess.moveUci(uci);
-        }
-        return true;
-    } catch (e) {
-        return false;
-    }
-}
-
-// A physical premove is SAFE when the reply can't be legal after any opponent move but the predicted one
-// (forced, or bound to it): the site cancels an illegal premove, so it can't fire in a wrong position.
-function premove_is_safe(fen, pred, reply) {
-    // Trap Door: a promotion where the pawn stands takes four clicks, which no premove is
-    if (config.variant === 'trapdoor' && TrapDoorChess.inPlace(reply)) return false;
-    // never in Crazyhouse: this chess.js lists no drops, so a blocking drop was never tried
-    if (config.variant === 'crazyhouse') return false;
-    // the reply must be legal in the position it was meant for (one for another position passed as "bound")
-    try {
-        const meant = new Chess(config.variant, fen);
-        meant.moveUci(pred);
-        meant.moveUci(reply);
-    } catch (e) {
-        return false;
-    }
-    let others;
-    try {
-        others = new Chess(config.variant, fen).moves({verbose: true});
-    } catch (e) {
-        return false;
-    }
-    for (const move of others) {
-        if (`${move.from}${move.to}${move.promotion || ''}` === pred) continue;
-        try {
-            const after = new Chess(config.variant, fen);
-            after.move(move);
-            after.moveUci(reply);
-            return false; // also legal after another opponent move
-        } catch (e) {
-            // illegal after this move: the site would cancel the premove
-        }
-    }
-    return true;
-}
-
-// With Humanize on, a premove fires only where a human's would: a true recapture on the predicted capture's
-// square, or a forced reply. Anything else waits for the humanized think. Unverifiable: hold.
-function premove_human_reflex(fen, pred, reply) {
-    try {
-        const c = new Chess(config.variant, fen);
-        const predMove = c.moves({verbose: true}).find(m => `${m.from}${m.to}${m.promotion || ''}` === pred);
-        if (!predMove) return false;
-        if (predMove.captured && reply.slice(2, 4) === pred.slice(2, 4)) return true;
-        c.moveUci(pred);
-        // forced: one legal reply (not countable in Crazyhouse, no drops listed)
-        return config.variant !== 'crazyhouse' && c.moves().length === 1;
-    } catch (e) {
-        return false;
-    }
-}
-
-// The position after one move, or null when it does not fit
-function fen_after(fen, uci) {
-    try {
-        const c = new Chess(config.variant, fen);
-        c.moveUci(uci);
-        return c.fen();
-    } catch (e) { return null; }
-}
-
-// Don't wait for the opponent when waiting can't help: queue the certified reply as a real site
-// premove whenever premove_is_safe says it can't misfire.
-function maybe_premove_forced_reply(line) {
-    if (premove_tracker.premoved || !config.autoplay) return;
-    const underpromotion = (m) => /^[a-h][1-8][a-h][1-8][rbn]$/.test(m ?? '');
-    // taketaketake premoves are on (its board has its own premove system); if the queen blunder recurs, gate on 'tt'
-    if (config.help_mode || config.puzzle_mode || config.simon_says_mode || config.manual_mode) return;
-    if (!premove_certified(line)) return;   // which also proves line.reply is a move
-    // Never an UNDERPROMOTION as a premove: lichess queens every premove by default ("Promote to Queen
-    // automatically: When premoving") and opens no picker. It is played on our turn, through the picker.
-    if (underpromotion(line.reply)) return;
-    const mover = (premove_tracker.fen.split(' ')[1] === 'w') ? 'white' : 'black';
-    if (mover === our_side()) return; // only on the opponent's move
-    // worked out once per pair: a reply that is held comes back here on every further line-1 frame
-    const pair = `${line.pred} ${line.reply}`;
-    if (premove_tracker.checked?.pair !== pair) {
-        const safe = premove_is_safe(premove_tracker.fen, line.pred, line.reply);
-        premove_tracker.checked = {pair, after: safe ? fen_after(premove_tracker.fen, line.pred) : null,
-            reflex: safe && premove_human_reflex(premove_tracker.fen, line.pred, line.reply)};
-    }
-    const {after, reflex} = premove_tracker.checked;
-    if (!after) return;
-    // the book or tablebase plays the position after the prediction, not this reply; their answers land late
-    if (premove_yields_to_book(after)) return;
-    if (config.humanize && !reflex) return;
-    premove_tracker.premoved = true;
-    // Deep premove: chess.com only (lichess replaces a queued premove). Same certainty rule as the forced
-    // lines; Premove Plies caps how many of ours queue.
-    const deepOk = detected_prefix === 'cc' && (!config.variant || config.variant === 'chess');
-    const chain = (deepOk && config.premove_plies >= 2)
-        ? forced_premove_moves(premove_tracker.fen,
-                               line.pvFull || [line.pred, line.reply], config.premove_plies)
-        : [];
-    // a later underpromotion in the chain ends it, for the same reason as above
-    const promo = chain.findIndex(underpromotion);
-    if (promo >= 0) chain.length = promo;
-    // the chain must start with the certified reply, or the pv and tracker disagree
-    if (chain.length > 1 && chain[0] === line.reply) {
-        console.log(`Premove: forced ${chain.length}-deep chain -- queueing`, chain.join(' '));
-        request_double_premove(chain);
-    } else {
-        console.log('Premove: reply cannot misfire (forced/bound to predicted move) -- premoving', line.reply);
-        request_automove(line.reply);
-    }
-}
-
-// The whole forced chain: walk the engine's line while the opponent has exactly ONE legal move (a rules
-// fact, never a judgement the search can revise). Our plies come from the line; their first real choice
-// ends it, so everything drawn is certain given our own choices (user call 2026-08-14).
-// Memoized: the same line arrives many times as the search deepens (320 ms of a 45 s game), only its far end new.
-// usFirst: is the side to move OURS? On the opponent's turn ply 0 is their predicted move.
-function forced_chain(fen, pv, maxPlies, usFirst = true) {
-    const line = pv_moves(pv).slice(0, maxPlies);
-    return chess_memoized(`fc|${config.variant}|${fen}|${line.join(' ')}|${maxPlies}|${usFirst ? 1 : 0}`,
-                          () => forced_chain_now(fen, line, maxPlies, usFirst));
-}
-
-function forced_chain_now(fen, pv, maxPlies, usFirst = true) {
-    const out = [];
-    if (!Number.isFinite(maxPlies) || maxPlies <= 0) return out;
-    // standard chess only: chess.js lists no drops, so "one legal move" would be a gap, not a rule (960 is fine)
-    if (config.variant && config.variant !== 'chess') return out;
-    try {
-        const c = new Chess(config.variant, fen);
-        const line = pv_moves(pv).filter(Boolean);
-        for (let i = 0; i < maxPlies; i++) {
-            const legal = c.moves({verbose: true});
-            if (!legal.length) break;
-            const ours = ((i % 2) === 0) === usFirst;
-            let uci;
-            if (legal.length === 1) {
-                const m = legal[0];
-                uci = `${m.from}${m.to}${m.promotion || ''}`;     // forced
-            } else if (ours && i < line.length) {
-                uci = line[i];                                    // our choice: the engine's
-            } else {
-                break;   // their choice ends the chain
-            }
-            // chess.js throws on an illegal move; plies already walked stay valid
-            try { c.moveUci(uci); } catch (e) { break; /* pv/board disagree */ }
-            out.push({uci, forced: legal.length === 1, ply: i, ours});
-        }
-    } catch (e) {
-        return out;
-    }
-    return out;
-}
-
-// Our premove-able moves while the opponent stays forced (fen: THEIR side to move), up to maxOurs. The chain ends
-// where the pv says something else than the board: from there on it is for a different branch.
-function forced_premove_moves(fen, pv, maxOurs) {
-    const line = pv_moves(pv), chain = forced_chain(fen, line, 2 * maxOurs, false);
-    const off = chain.findIndex(step => line[step.ply] && line[step.ply] !== step.uci);
-    return chain.slice(0, off < 0 ? chain.length : off).filter(step => step.ours).map(step => step.uci);
-}
-
-// The whole pv walk (drawn grey: every ply a suggestion), replayed by chess.js so a garbled pv never
-// draws from an empty square; stops at the first ply that does not parse.
-function pv_walk_moves(fen, pv, maxPlies) {
-    if (!Number.isFinite(maxPlies) || maxPlies <= 0) return [];
-    const moves = pv_moves(pv).slice(0, maxPlies);
-    return chess_memoized(`walk|${config.variant}|${fen}|${moves.join(' ')}`, () => {
-        const out = [];
-        try {
-            const c = new Chess(config.variant, fen);
-            for (const [ply, uci] of moves.entries()) {
-                if (!is_uci(uci)) break;
-                c.moveUci(uci); // throws where the line breaks
-                out.push({uci, ply});
-            }
-        } catch (e) { /* first illegal ply ends the walk */ }
-        return out;
-    });
-}
-
-// The book and the tablebase outrank a premove (Tablebase > Book > engine), but their answers for the
-// position after the prediction can't be in yet: hold while either might answer `fen` (the position we
-// would reply in), and the normal search plays it through them.
-function premove_yields_to_book(fen) {
-    if (!fen) return false;
-    if (tablebase_enabled() && piece_count(fen) <= tablebase_max_men()) return true;
-    if (config.puzzle_mode) return false;
-    if (player_book_at(fen)) return true;
-    if (!config.book_play || (config.variant && config.variant !== 'chess')) return false;
-    if (!own_book_absent && own_book?.moves?.length) return true;
-    return explorer_enabled() && !explorer_out_of_book;
-}
-
-function premove_instant_reply(new_fen, new_moves) {
-    if (!config.premove || !config.autoplay) return null;
-    if (config.help_mode || config.puzzle_mode || config.simon_says_mode || config.manual_mode) return null;
-    if (premove_yields_to_book(new_fen)) return null;
-    if (premove_tracker.premoved) return null; // already queued as a site premove
-    if (!premove_tracker.fen || premove_tracker.fen !== last_eval.fen) return null;
-    const mover = (new_fen.split(' ')[1] === 'w') ? 'white' : 'black';
-    if (mover !== our_side()) return null;
-    let certified = 0;
-    for (let idx = 0; idx < premove_lines; idx++) {
-        const line = premove_tracker.lines[idx];
-        if (!premove_certified(line)) continue;   // which also proves line.reply is a move
-        certified++;
-        // match the exact MOVE (fen reconstruction proved fragile); no move list: compare the positions
-        if ((premove_tracker.moves && new_moves === `${premove_tracker.moves} ${line.pred}`)
-                || fen_after(premove_tracker.fen, line.pred) === new_fen) {
-            // Humanize holds a reply that is no reflex
-            return config.humanize && !premove_human_reflex(premove_tracker.fen, line.pred, line.reply) ? null : line.reply;
-        }
-    }
-    if (certified) { // diagnostic: a certified reply the opponent's move missed
-        console.log('Premove(WASM): no match for certified line(s)',
-            {tracked: premove_tracker.moves, got: new_moves});
-    }
-    return null;
 }
 
 // Pondering: the opponent won't mirror the engine's #1, so ponder the top 5 replies (warms the TT and

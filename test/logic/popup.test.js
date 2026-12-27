@@ -1647,7 +1647,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 }
 { const psrc = panelSource();
     ok('Manual Mode: neither premove path plays a move without the keypress',
-       (psrc.match(/config\.help_mode \|\| config\.puzzle_mode \|\| config\.simon_says_mode \|\| config\.manual_mode\) return/g) || []).length === 2); }
+       (psrc.match(/config\.help_mode \|\| (popup\.)?config\.puzzle_mode \|\| \1config\.simon_says_mode \|\| \1config\.manual_mode\) return/g) || []).length === 2); }
 { const psrc = panelSource(); const csrc = contentSource();
     ok('Puzzle Mode: a resume (the move was never clicked) clears the sent-move record so it can be sent again',
        /if \(response\.resume\) puzzle_last_sent = \{key: null, at: 0\};\s*if \(last_eval\.fen !== fen/.test(psrc)); }
