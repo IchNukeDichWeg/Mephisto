@@ -150,16 +150,18 @@ html.dark .rv-c-blunder    { --rv-c: #d15050; --rv-t: #e06060; }   /* #d15050 is
 #rv-report, #rv-strength { container-type: inline-size; }
 /* 300 + 12 + 280 = 592px of track minimums */
 @container (max-width: 600px) { .rv-summary { grid-template-columns: 1fr; } }
+/* the three phases need 170px inside a card, two cards side by side leave 155 at a 400px window */
+@container (max-width: 400px) { .rv-summary #rv_cards { grid-template-columns: 1fr; } }
 
 #rv_cards .rv-card { padding: 9px 11px; }
 #rv_cards .rv-card h3 { margin: 0 0 4px; font-size: var(--fs-xs); }
 #rv_cards .rv-big { font-size: var(--fs-title); }
 #rv_cards .rv-sub { font-size: var(--fs-xs); margin-top: 1px; margin-bottom: 6px; }
 #rv_cards .rv-kv { font-size: var(--fs-s); padding: 0; line-height: 1.45; }
-/* accuracy per phase, a three-cell strip under the game's accuracy */
-.rv-phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 2px; }
+/* accuracy per phase, a three-cell strip under the game's accuracy; a name too long is cut, the hover text has it */
+.rv-phases { display: grid; grid-template-columns: repeat(3, minmax(0, auto)); gap: 4px; margin-top: 2px; }
 .rv-phases span { display: flex; flex-direction: column; padding: 3px 0 2px; border-top: 1px solid var(--mp-hair); }
-.rv-phases i { font-style: normal; font-size: var(--fs-xs); color: var(--mp-mute); }
+.rv-phases i { overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: var(--fs-xs); color: var(--mp-mute); }
 .rv-phases b { font-size: var(--fs-m); font-variant-numeric: tabular-nums; }
 .rv-sub { color: var(--mp-dim); font-size: var(--fs-s); margin-top: 2px; }
 
