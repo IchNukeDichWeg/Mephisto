@@ -33,7 +33,7 @@ export function onePassEngine({name, listen, elos = [], predict, eachPly = () =>
         const board = new self.Chess('chess', fen);
         const plies = [eachPly(board)];
         for (const uci of (moves || '').split(/\s+/).filter(Boolean)) {
-            board.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+            board.moveUci(uci);
             plies.push(eachPly(board));
         }
         const legal = board.moves({verbose: true}).map(m => m.from + m.to + (m.promotion || ''));

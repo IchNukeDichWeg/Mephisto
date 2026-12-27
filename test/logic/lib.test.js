@@ -951,6 +951,14 @@ print(json.dumps(out))
     ok('REVIEW-960: every listed move is played as itself, a castle by one step too',
        ['4k3/8/8/8/8/8/8/5K1R w K - 0 1', '4k3/8/8/8/8/8/8/R2K4 w Q - 0 1', '4k3/8/8/8/8/8/8/RK6 w Q - 0 1', '5k1r/8/8/8/8/8/8/4K3 b k - 0 1'].every(f => twice(f).length === 0) && run(`new Chess('fischerandom', '4k3/8/8/8/8/8/8/5K1R w K - 0 1').move({from: 'f1', to: 'g1'})`).san === 'Kg1');
 }
+// ---- a move as an engine, a puzzle file or a page writes it ----
+{
+    const {Chess} = chessWorld(), san = (v, fen, uci) => { try { return new Chess(v, fen).moveUci(uci).san; } catch (e) { return 'illegal'; } };
+    const pawn = '8/P6k/8/8/8/8/8/K7 w - - 0 1';
+    eq('moveUci: a promotion in either case, none without its piece, a drop with its check mark',
+       [san('chess', pawn, 'a7a8n'), san('chess', pawn, 'a7a8Q'), san('chess', pawn, 'a7a8'), san('crazyhouse', '4k3/8/8/8/8/8/8/4K3 w - - 0 1', 'N@c7+')],
+       ['a8=N', 'a8=Q', 'illegal', 'N@c7']);
+}
 // ---- audit 3.1.343 GENERALJS-VIS-20: a puzzle import reports raw bytes read of file.size (for % and ETA) ----
 (async () => {
     const db = {objectStoreNames: {contains: () => true}, close() {},

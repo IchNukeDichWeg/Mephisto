@@ -13508,7 +13508,7 @@ const G1 = (() => {
             var config = {autoplay: true, humanize: false, variant: 'chess', premove_plies: 3}, detected_prefix = 'cc';
             function premove_certified() { return true; } function our_side() { return 'white'; }
             function premove_yields_to_book() { return false; } function premove_is_safe() { return true; } function premove_human_reflex() { return true; }
-            function Chess() { this.move = () => ({}); this.fen = () => 'x'; }
+            function Chess() { this.moveUci = () => ({}); this.fen = () => 'x'; }
             function forced_premove_moves() { return ${JSON.stringify(chainMoves)}; }
             function request_automove(m) { sent.push('one:' + m); } function request_double_premove(ms) { sent.push('chain:' + ms.join(' ')); }
             ${declsOf(pj, ['fen_after', 'maybe_premove_forced_reply'])}`, c);

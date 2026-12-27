@@ -2509,7 +2509,7 @@ globalThis.largeBoardTable = () => {
     c.variant = 'fischerandom';
     vm.runInContext(`let nodeSeq = 0, treeNode = null, positions = [], cursor = 0;
         let playing = '';
-        ${decls(an, 'mkNode', 'relinkLine', 'playUci', 'playMove', 'pgnText', 'fullFen', 'AN_VARIANTS', 'moveUci', 'sanOf', 'pvText', 'legalHere')}
+        ${decls(an, 'mkNode', 'relinkLine', 'playUci', 'playMove', 'pgnText', 'fullFen', 'AN_VARIANTS', 'sanOf', 'pvText', 'legalHere')}
         function renderMoves() {} function renderPockets() {} function armDrop() {} function go() {}
         // from \`fen\`, each move played from the start: what the start node's children are, and where the last one led
         function branches(fen, ...ucis) {

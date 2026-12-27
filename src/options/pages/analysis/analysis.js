@@ -1643,7 +1643,7 @@ function legalHere(fen, uci) {
     if (!uci) return false;
     try {
         if (uci.includes('@')) return !!playDrop(newChess(fen), uci.replace(/[+#]$/, ''));   // a drop line from Fairy
-        return !!newChess(fen).move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+        return !!newChess(fen).moveUci(uci);
     } catch (e) { return false; }
 }
 
@@ -2418,16 +2418,10 @@ function stopMatch() {
     matchStatus(tr('an.match_stopping', 'Stopping...'));
 }
 
-// a drop (Fairy's 'N@f3+') is played by its SAN, anything else as from+to+promotion
-function moveUci(c, uci) {
-    return uci.includes('@') ? c.move(uci.replace(/[+#]$/, ''))
-                             : c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-}
-
 function sanOf(fen, uci) {
     if (!uci) return '';
     try {
-        return moveUci(newChess(fen), uci)?.san || uci;
+        return newChess(fen).moveUci(uci).san;
     } catch (e) { return uci; }
 }
 
@@ -2436,9 +2430,7 @@ function pvText(fen, pv, n) {
         const c = newChess(fen);
         const out = [];
         for (const uci of (pv || []).slice(0, n)) {
-            const mv = moveUci(c, uci);
-            if (!mv) break;
-            out.push(mv.san);
+            out.push(c.moveUci(uci).san);
         }
         return out.slice(1).join(' ');
     } catch (e) { return ''; }

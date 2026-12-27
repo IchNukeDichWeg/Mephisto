@@ -142,11 +142,6 @@ function puzzleCaptureKey(fen) {
     return `${p[0]} ${p[1] === 'b' ? 'b' : 'w'}`;
 }
 
-// chess.js throws on an illegal move, and rejecting a payload is the normal path here
-function puzzleTryMove(c, m) {
-    try { return !!c.move(m); } catch (e) { return false; }
-}
-
 // chess.com's TCN, two characters per move. Same algorithm as the importer in puzzle-db.js (the
 // service worker's copy, out of reach of this world): if either copy changes, both must.
 const PUZ_TCN_ALPHABET =
@@ -198,11 +193,9 @@ function puzzleSanToUci(fen, text) {
 function puzzleLineFits(fen, moves) {
     try {
         const c = new Chess('chess', fen);
-        for (const m of moves) {
-            if (!puzzleTryMove(c, {from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4]})) return false;
-        }
+        for (const m of moves) c.moveUci(m);
         return true;
-    } catch (e) { return false; }
+    } catch (e) { return false; }   // chess.js throws on an illegal move
 }
 
 // Every reading that might be the solution (TCN and SAN are decoded here); only one that replays
@@ -234,7 +227,8 @@ function puzzleStartCandidates(f) {
             if (cut > san.length) continue;
             try {
                 const c = new Chess('chess');
-                if (san.slice(0, cut).every(m => puzzleTryMove(c, m))) cands.push(c.fen());
+                for (const m of san.slice(0, cut)) c.move(m);
+                cands.push(c.fen());
             } catch (e) { /* not a game we can replay */ }
         }
     }
@@ -313,10 +307,8 @@ function acceptPuzzleCaptures(found) {
         if (moves.length >= 2) {
             try {
                 const c = new Chess('chess', start);
-                const m = moves[0];
-                if (puzzleTryMove(c, {from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4]})) {
-                    store(c.fen(), moves.slice(1));
-                }
+                c.moveUci(moves[0]);
+                store(c.fen(), moves.slice(1));
             } catch (e) { /* the direct reading is still stored */ }
         }
     }

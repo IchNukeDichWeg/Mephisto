@@ -33,8 +33,7 @@ function style_score(fen, uci, style, cp, bestCp) {
     try {
         const c = new Chess(popup.config.variant || 'chess', fen);
         const white = c.turn() === 'w';
-        const mv = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-        if (!mv) return null;                       // not legal here: no opinion
+        const mv = c.moveUci(uci);
         const forcing = (c.isCheck() ? 2 : 0) + (mv.captured ? 1 : 0) + (mv.promotion ? 1 : 0);
         const them = white ? 'b' : 'w';
         // the piece's value if the opponent can take it, less what it captured; a defended piece is

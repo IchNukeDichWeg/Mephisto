@@ -1513,7 +1513,7 @@ function maia2_kick(line) {
     let fen2;
     try {
         const c = new Chess(config.variant, fen);
-        c.move({from: line.pred.slice(0, 2), to: line.pred.slice(2, 4), promotion: line.pred[4]});
+        c.moveUci(line.pred);
         fen2 = c.fen();
     } catch (e) { return; } // prediction not legal by chess.js -> nothing to ask
     if (!maia2) {
@@ -1907,7 +1907,7 @@ function move_possible_here(fen, uci) {
     return chess_memoized(`pos|${config.variant}|${fen}|${uci}`, () => {
         try {
             const c = new Chess(config.variant, fen);
-            return !!c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+            return !!c.moveUci(uci);
         } catch (e) { return !String(e).includes('Invalid move'); }
     });
 }
@@ -2920,7 +2920,7 @@ function premove_reply_playable(fen, uci) {
             const to = uci.slice(2, 4), chess = new Chess(config.variant, fen);
             if (fen.split(' ')[1] !== our || chess.get(to)) return false;
             if (uci[0] === 'P' && /[18]$/.test(to)) return false;
-            return !!chess.move(uci);
+            return !!chess.moveUci(uci);
         } catch (e) { return false; }
     }
     if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci ?? '')) return false;
@@ -2930,7 +2930,7 @@ function premove_reply_playable(fen, uci) {
         const piece = chess.get(uci.slice(0, 2));
         if (!piece || piece.color !== our) return false;
         if (fen.split(' ')[1] === our) {                 // our turn: legal now
-            chess.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+            chess.moveUci(uci);
         }
         return true;
     } catch (e) {
@@ -2941,7 +2941,6 @@ function premove_reply_playable(fen, uci) {
 // A physical premove is SAFE when the reply can't be legal after any opponent move but the predicted one
 // (forced, or bound to it): the site cancels an illegal premove, so it can't fire in a wrong position.
 function premove_is_safe(fen, pred, reply) {
-    const [from, to, promotion] = [reply.slice(0, 2), reply.slice(2, 4), reply[4]];
     // Trap Door: a promotion where the pawn stands takes four clicks, which no premove is
     if (config.variant === 'trapdoor' && TrapDoorChess.inPlace(reply)) return false;
     // never in Crazyhouse: this chess.js lists no drops, so a blocking drop was never tried
@@ -2949,8 +2948,8 @@ function premove_is_safe(fen, pred, reply) {
     // the reply must be legal in the position it was meant for (one for another position passed as "bound")
     try {
         const meant = new Chess(config.variant, fen);
-        meant.move({from: pred.slice(0, 2), to: pred.slice(2, 4), promotion: pred[4]});
-        meant.move({from, to, promotion});
+        meant.moveUci(pred);
+        meant.moveUci(reply);
     } catch (e) {
         return false;
     }
@@ -2964,8 +2963,8 @@ function premove_is_safe(fen, pred, reply) {
         if (`${move.from}${move.to}${move.promotion || ''}` === pred) continue;
         try {
             const after = new Chess(config.variant, fen);
-            after.move({from: move.from, to: move.to, promotion: move.promotion});
-            after.move({from, to, promotion});
+            after.move(move);
+            after.moveUci(reply);
             return false; // also legal after another opponent move
         } catch (e) {
             // illegal after this move: the site would cancel the premove
@@ -2982,7 +2981,7 @@ function premove_human_reflex(fen, pred, reply) {
         const predMove = c.moves({verbose: true}).find(m => `${m.from}${m.to}${m.promotion || ''}` === pred);
         if (!predMove) return false;
         if (predMove.captured && reply.slice(2, 4) === pred.slice(2, 4)) return true;
-        c.move({from: pred.slice(0, 2), to: pred.slice(2, 4), promotion: pred[4]});
+        c.moveUci(pred);
         // forced: one legal reply (not countable in Crazyhouse, no drops listed)
         return config.variant !== 'crazyhouse' && c.moves().length === 1;
     } catch (e) {
@@ -2994,7 +2993,7 @@ function premove_human_reflex(fen, pred, reply) {
 function fen_after(fen, uci) {
     try {
         const c = new Chess(config.variant, fen);
-        c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+        c.moveUci(uci);
         return c.fen();
     } catch (e) { return null; }
 }
@@ -3078,9 +3077,7 @@ function forced_chain_now(fen, pv, maxPlies, usFirst = true) {
                 break;   // their choice ends the chain
             }
             // chess.js throws on an illegal move; plies already walked stay valid
-            let rec = null;
-            try { rec = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]}); } catch (e) { /* pv/board disagree */ }
-            if (!rec) break;
+            try { c.moveUci(uci); } catch (e) { break; /* pv/board disagree */ }
             out.push({uci, forced: legal.length === 1, ply: i, ours});
         }
     } catch (e) {
@@ -3108,7 +3105,7 @@ function pv_walk_moves(fen, pv, maxPlies) {
             const c = new Chess(config.variant, fen);
             for (const [ply, uci] of moves.entries()) {
                 if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) break;
-                c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]}); // throws where the line breaks
+                c.moveUci(uci); // throws where the line breaks
                 out.push({uci, ply});
             }
         } catch (e) { /* first illegal ply ends the walk */ }
@@ -3387,8 +3384,7 @@ function puzzle_expand(fen, solution) {
             const stm = chess.fen().split(' ')[1];
             const ours = ourSide ? (stm === ourSide) : (i % 2 === 0);
             map.set(puzzle_key(chess.fen()), ours ? moves[i] : null);
-            const m = moves[i];
-            if (!chess.move({from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4]})) break;
+            chess.moveUci(moves[i]);
         }
         // and the position the line ends on (where the board sits until the next puzzle loads)
         map.set(puzzle_key(chess.fen()), null);
@@ -3844,7 +3840,7 @@ function pv_walk_forward() {
     if (!uci) return false;
     try {
         const chess = new Chess(config.variant, at);
-        if (!chess.move(uci)) return false;
+        chess.moveUci(uci);
         // a walk from the page's own position has no base yet: where it began IS the base
         if (panel_line_idx === -1 && !panel_line_base) panel_line_base = at;
         panel_line_push(chess.history().slice(-1)[0], uci, chess.fen());
@@ -5153,7 +5149,7 @@ function current_pgn(evals = config.game_log) {
     let san;
     try {
         const chess = new Chess(config.variant, startFen || undefined);
-        for (const uci of moves.split(' ').filter(Boolean)) chess.move(uci);
+        for (const uci of moves.split(' ').filter(Boolean)) chess.moveUci(uci);
         san = chess.history();
     } catch (e) { return null; }
     if (!san.length) return null;
@@ -6997,7 +6993,7 @@ function request_threat_human(fen, best) {
     let fenAfter;
     try {
         const c = new Chess(config.variant, fen);
-        if (!c.move({from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4]})) return;
+        c.moveUci(best);
         fenAfter = c.fen();
     } catch (e) { return; }
     last_eval.human_ask = ask;
@@ -7223,9 +7219,8 @@ function notate_after_best(uci) {
     return chess_memoized(`after|${config.variant}|${fen}|${bestmove}|${uci}`, () => {
         try {
             const c = new Chess(config.variant, fen);
-            c.move({from: bestmove.slice(0, 2), to: bestmove.slice(2, 4), promotion: bestmove[4]});
-            const mv = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-            return mv ? mv.san : uci;
+            c.moveUci(bestmove);
+            return c.moveUci(uci).san;
         } catch (e) { return uci; }
     });
 }
