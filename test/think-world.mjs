@@ -32,7 +32,7 @@ const CHAIN = [
     'HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin',
     // the measured tables, the AR(1) rhythm, the log-normal draw, the clock cap
     'HZ_THINK_MEAN', 'HZ_THINK_SD', 'HZ_THINK_KIND', 'HZ_THINK_KIND_MEAN', 'HZ_THINK_MAX_K', 'HZ_THINK_CLASS', 'HZ_THINK_RHO',
-    'hz_think_z', 'hz_think_ms', 'HZ_THINK_LEFT_MAX', 'hz_think_cap',
+    'std_normal', 'hz_think_z', 'hz_think_ms', 'HZ_THINK_LEFT_MAX', 'hz_think_cap',
     // where the time control, the clock fraction and the estimated game length come from
     'humanize_tc_inputs', 'MOVE_MARGIN',
     // the rails that bound the think with no pacing mode on

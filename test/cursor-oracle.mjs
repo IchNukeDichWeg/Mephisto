@@ -13,7 +13,7 @@
 //
 // Run:  node test/cursor-oracle.mjs
 import vm from 'node:vm';
-import {contentSource, workerSource, declsOf} from './panel-source.js';
+import {contentSource, workerSource, panelSource, declSrc, declsOf} from './panel-source.js';
 
 // The code under test, each declaration cut out by its name: the worker's path and click, the move's own
 // budget (where Fitts lives) and the think's drift. Only the clock, the attach and the dispatch are
@@ -27,6 +27,7 @@ const CONTENT = ['FITTS_REF_ID', 'fittsScale', 'THINK_DRIFT', 'DRIFT_MIN_THINK_M
 let events = [], clock = 0;
 const {cdpMove, cdpClick, cdpHover, withForce, lastPos, attached, cdpInputTabs, fittsScale, planThinkDrift} = vm.runInNewContext(
     `${declsOf(workerSource(), WORKER)}\n${declsOf(contentSource(), CONTENT)}
+${declSrc(panelSource(), 'std_normal')}
     ({cdpMove, cdpClick, cdpHover, withForce, lastPos, attached, cdpInputTabs, fittsScale, planThinkDrift})`, {
         Date: {now: () => clock},
         cdpDispatch: async (_t, e) => { events.push({t: clock, ...withForce(e)}); },

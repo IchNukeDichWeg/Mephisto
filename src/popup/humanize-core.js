@@ -5,7 +5,7 @@
 // test/think-oracle.mjs and test/flag-oracle.mjs slice the marked blocks by their markers.
 (function () {
 
-const {win_percent} = self.MephistoParts.chess;
+const {win_percent, std_normal} = self.MephistoParts.chess;
 
 // ==== HUMANIZE GUARDS ====
 // What a deviation does to the board: a 320cp loss fits the mistake band whether a quiet slip or the
@@ -498,8 +498,7 @@ const HZ_THINK_RHO = {bullet: 0.20, blitz: 0.17, rapid: 0.23, classical: 0.33};
 
 // Pure. The next residual z: rho of the previous one plus fresh noise, still standard normal.
 function hz_think_z(prev, tc, rnd = Math.random) {
-    const u = rnd() || Number.MIN_VALUE, v = rnd();
-    const e = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    const e = std_normal(rnd);
     const rho = prev == null ? 0 : (HZ_THINK_RHO[tc === 'ultrabullet' ? 'bullet' : tc] || 0);
     return rho * prev + Math.sqrt(1 - rho * rho) * e;
 }

@@ -2,6 +2,8 @@
 // through while it does, and the small drift during a long think. A page script: it shares one scope with
 // content-script.js; page-moves.js decides what is clicked.
 
+const {std_normal} = self.MephistoParts.chess;
+
 // Resolves with the time that ACTUALLY passed: a hidden tab clamps timers to one a second, so
 // promiseTimeout(50) takes 1000ms, and callers summing requested delays were out by 20x (and the
 // move watchdog, on real time, tore the move down). DevTools disables the clamp, hiding it.
@@ -247,12 +249,8 @@ const DRIFT_LEG_MS = 600;
 // Pure: null, or {startMs, legs: [{dx, dy} in SQUARES, ms]} for a think of `thinkMs`.
 function planThinkDrift(thinkMs, rnd = Math.random) {
     if (!THINK_DRIFT || !(thinkMs >= DRIFT_MIN_THINK_MS) || rnd() >= DRIFT_P) return null;
-    const normal = () => {
-        const u = Math.max(1e-9, rnd()), v = rnd();
-        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-    };
-    const drawn = Math.min(DRIFT_SQ_MAX, Math.max(DRIFT_SQ_MIN, DRIFT_SQ_MED * Math.exp(DRIFT_SQ_LOG_SD * normal())));
-    const speed = DRIFT_SPEED_SQ_S * Math.exp(DRIFT_SPEED_LOG_SD * normal());
+    const drawn = Math.min(DRIFT_SQ_MAX, Math.max(DRIFT_SQ_MIN, DRIFT_SQ_MED * Math.exp(DRIFT_SQ_LOG_SD * std_normal(rnd))));
+    const speed = DRIFT_SPEED_SQ_S * Math.exp(DRIFT_SPEED_LOG_SD * std_normal(rnd));
     const room = thinkMs - 2 * DRIFT_REST_MS;
     const ms = Math.min(room, drawn / speed * 1000);
     if (!(ms >= DRIFT_MIN_RUN_MS)) return null;

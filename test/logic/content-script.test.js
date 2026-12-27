@@ -1,10 +1,10 @@
 // Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
 // Run alone with: node test/logic/content-script.test.js
-const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, source, panelSource, contentSource} = require('./harness');
+const {fs, vm, ROOT, ok, CHESS_PART, chessWorld, fakeChrome, eq, declSrc, declsOf, source, panelSource, contentSource} = require('./harness');
 // what isPuzzlePage reads
 const PUZZLE_ROUTES = ['LI_PUZZLE_ROUTE', 'CC_PUZZLE_ROUTE'];
 // the panel's chess helpers, as the page's drawings take them
-const CHESS_PART = {MephistoParts: {chess: vm.runInNewContext(declsOf(panelSource(), ['contrast_hex', 'arrow_badge_ink']) + '; ({arrow_badge_ink})')}};
+const PAGE = {MephistoParts: {chess: CHESS_PART}};
 // a 400 px board in the corner of a page that is not scrolled, as readBoard gives it
 const BOARD_AT = {bounds: {left: 0, top: 0, width: 400, height: 400}, scroll: {x: 0, y: 0}};
 // the hotkey listener with what it needs
@@ -2944,7 +2944,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 (() => {
     const cs = contentSource();
     const plan = ['THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED', 'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'].map(n => declSrc(cs, n)).join('\n') + '\n';
-    const planThinkDrift = new Function(plan + 'return planThinkDrift;')();
+    const planThinkDrift = new Function('std_normal', plan + 'return planThinkDrift;')(CHESS_PART.std_normal);
     let s = 4242;
     const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     // speed of each run in squares per second; the drawn speed is lognormal around 3 sq/s, log-sd 0.35,
@@ -3887,7 +3887,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 
 // ---- audit 3.1.343 VIS-PANELBOARD-8: the page overlay's rank digit was white on every badge ----
 {
-    const p = panelSource(), c = vm.createContext({self: CHESS_PART, arrowAlpha: () => 0.6});
+    const p = panelSource(), c = vm.createContext({self: PAGE, arrowAlpha: () => 0.6});
     vm.runInContext(declsOf(p, ['LINE_COLORS']) + declsOf(contentSource(), ['HINT_LABEL_Y', 'svgText', 'hintItemSvg']), c);
     const drawn = vm.runInContext(`LINE_COLORS.map(color => hintItemSvg({arrow: {color, rank: 1}, from: 'e2', to: 'e4', side: 1, text: '+1', disc: 0, row: 0},
         {e41: 1}, {bounds: {height: 800}, square: 100, squareCenter: (sq) => [450, sq === 'e4' ? 450 : 650]}, () => 'm'))`, c);
@@ -3897,7 +3897,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.343 VIS-PANELBOARD-4 / SHOT-LIVE-12 / VIS-CSS-24: the page overlay drew a label on its own shaft ----
 {
     const s = contentSource();
-    const c = vm.createContext({self: CHESS_PART, out: null});
+    const c = vm.createContext({self: PAGE, out: null});
     // a 400 px board, White at the bottom: a1 is (25, 375), h8 (375, 25)
     vm.runInContext(`${declSrc(s, 'UCI_RE')}
         ${declSrc(s, 'DROP_RE')}
@@ -4344,7 +4344,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- the arrow layers are drawn again when something they show has changed, and only then ----
 {
     let draws = 0;
-    const c = vm.createContext({self: CHESS_PART, window: {scrollX: 0, scrollY: 0}, is4PC: () => false, UCI_RE: /./, DROP_RE: /@/, config: {arrow_opacity: 75}, getOrientation: () => 'white',
+    const c = vm.createContext({self: PAGE, window: {scrollX: 0, scrollY: 0}, is4PC: () => false, UCI_RE: /./, DROP_RE: /@/, config: {arrow_opacity: 75}, getOrientation: () => 'white',
         rect: {left: 100, top: 50, width: 800, height: 800}, clickableBoardBounds: () => c.rect, overlayEl: () => (draws ? {remove() {}} : null),
         boardGeometry: () => ({bounds: c.rect, square: 100, squareCenter: () => [50, 50]}), boardSvg: () => { draws++; return {}; }, getOverlayRoot: () => ({appendChild() {}})});
     vm.runInContext(['SQ4', 'HINT_OVERLAY_ID', 'lastHintKey', 'HINT_LABEL_Y', 'hintLabelRows', 'clearHintArrow', 'arrowAlpha', 'svgText', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg',
@@ -4380,7 +4380,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         return el;
     };
     const root = mkEl(), win = {innerWidth: 1500, innerHeight: 950, get scrollX() { return read(0); }, get scrollY() { return read(120); }};
-    const c = vm.createContext({window: win, overlayRoot: root, overlayHost: {}, getOverlayRoot: () => root, overlayEl: (id) => root.querySelector('#' + id), self: CHESS_PART, config: {}, is4PC: () => false,
+    const c = vm.createContext({window: win, overlayRoot: root, overlayHost: {}, getOverlayRoot: () => root, overlayEl: (id) => root.querySelector('#' + id), self: PAGE, config: {}, is4PC: () => false,
         getOrientation: () => 'white', clickableBoardBounds: () => read({left: 380, top: 65, width: 740, height: 740}), requestAnimationFrame: (f) => { c.frame = f; return 1; }, userArrowsWatched: false,
         document: {visibilityState: 'visible', createElement: mkEl, createElementNS: mkEl, querySelectorAll: () => [], elementFromPoint: () => read(null), documentElement: {clientWidth: 1500}, body: {}},
         setInterval: () => 1, clearInterval() {}});
@@ -5242,7 +5242,7 @@ function panelDragRig(opts = {}) {
 {
     const csrc = contentSource();
     const drawn = [];
-    const c = vm.createContext({self: CHESS_PART, JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
+    const c = vm.createContext({self: PAGE, JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
         is4PC: () => false, drawUserArrows() {}, readBoard: () => ({place: 'P'}), arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
@@ -5268,7 +5268,7 @@ function panelDragRig(opts = {}) {
 {
     const csrc = contentSource();
     const drawn = [];
-    const c = vm.createContext({self: CHESS_PART, JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
+    const c = vm.createContext({self: PAGE, JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
         is4PC: () => false, drawUserArrows() {}, readBoard: () => ({place: 'P'}), arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
@@ -5301,7 +5301,7 @@ function panelDragRig(opts = {}) {
 {
     const csrc = contentSource();
     const drawn = {};
-    const c = vm.createContext({self: CHESS_PART, JSON, Math, Set, RegExp, String, Array, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
+    const c = vm.createContext({self: PAGE, JSON, Math, Set, RegExp, String, Array, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', USER_ARROW_OVERLAY_ID: 'user', lastHintKey: null, fourPCHintLogKey: null, userArrowDrawKey: null,
         is4PC: () => false, readBoard: () => ({place: 'P'}), arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,

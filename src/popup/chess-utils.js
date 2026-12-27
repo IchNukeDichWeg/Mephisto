@@ -225,6 +225,12 @@ function ply_move(fen, i) {
     return {num: (parseInt(f[5], 10) || 1) + Math.floor(k / 2), white: k % 2 === 0};
 }
 
+// A draw from the standard normal distribution (Box-Muller). `rnd` can return 0, and log(0) is -Infinity.
+function std_normal(rnd = Math.random) {
+    const u = Math.max(1e-9, rnd()), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
 function rotate_fen_180(fen) {
     try {
         const parts = fen.split(' ');
@@ -322,5 +328,5 @@ function arrow_badge_ink(fill) {
 self.MephistoParts.chess = {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result,
     material_balance, square_control, pv_moves, is_uci, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT,
     piece_count, puzzle_key, pgn_san_tokens, ply_move, rotate_fen_180, rotate_square_180, expand_placement,
-    apply_page_counters, accuracy_from_drop, win_percent, contrast_hex, arrow_badge_ink};
+    apply_page_counters, accuracy_from_drop, win_percent, std_normal, contrast_hex, arrow_badge_ink};
 })();

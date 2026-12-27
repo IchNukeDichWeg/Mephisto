@@ -25,7 +25,7 @@ vm.createContext = (o) => {
     // A panel part split out of popup.js reads popup.js's state as `popup.NAME` (see the `popup` object
     // there). A slice under test has its state as the context's globals, so `popup` is the context.
     if (!('popup' in o)) o.popup = o;
-    for (const name of ['is_uci', 'win_percent', 'ply_move']) if (!(name in o)) o[name] = CHESS_PART[name];
+    for (const name of ['is_uci', 'win_percent', 'ply_move', 'std_normal']) if (!(name in o)) o[name] = CHESS_PART[name];
     if (!('MephistoParts' in o)) o.MephistoParts = {chess: CHESS_PART};   // review-core.js reads it as it loads
     if (!('AbortController' in o)) o.AbortController = AbortController;   // every page and worker has it
     return createContext(o);
@@ -205,4 +205,4 @@ const MephistoControls = (() => { const self = {}; vm.runInNewContext(sources.so
 const SCORES = `var {scoreText, evalLabel} = (() => { ${sources.declsOf(sources.source('src/scripts/classify-core.js'), ['MATE_CP', 'isMateScore'])}
 ${sources.declsOf(sources.source('src/options/pages/review/review-core.js'), ['scoreText', 'evalLabel'])} return {scoreText, evalLabel}; })();\n`;
 
-module.exports = {fs, vm, SCORES, ROOT, ok, MephistoControls, theme, contrast, themedPanelCss, eq, skip, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};
+module.exports = {CHESS_PART, fs, vm, SCORES, ROOT, ok, MephistoControls, theme, contrast, themedPanelCss, eq, skip, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};

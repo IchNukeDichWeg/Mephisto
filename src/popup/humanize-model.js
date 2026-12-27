@@ -4,7 +4,7 @@
 // self.MephistoParts.humanizeModel.
 (function () {
 
-const {win_percent, accuracy_from_drop} = self.MephistoParts.chess;
+const {win_percent, std_normal, accuracy_from_drop} = self.MephistoParts.chess;
 
 // Best to worst. Each non-top category is a cp band from the previous threshold (top = 0) to its own;
 // shared by the roll and the pick so they can't drift.
@@ -120,9 +120,7 @@ const HUMAN_TIME_CLAMPED_MEAN = 0.960;
 
 function lognormal_ms(mean) {
     if (!(mean > 0)) return 0;
-    // Box-Muller; Math.random() can return 0 and log(0) is -Infinity.
-    const u = Math.random() || Number.MIN_VALUE, v = Math.random();
-    const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    const z = std_normal();
     // exp(sigma*(z - sigma/2)) has mean 1; dividing by the clamped mean keeps it 1 after the clamp.
     return Math.round(Math.min(Math.exp(HUMAN_TIME_SIGMA * (z - HUMAN_TIME_SIGMA / 2)), HUMAN_TIME_MAX_K) * mean / HUMAN_TIME_CLAMPED_MEAN);
 }

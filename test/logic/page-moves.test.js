@@ -1,7 +1,7 @@
 // Logic checks: how the content script plays a move, pushes a position and answers the panel. The real functions
 // run on a made-up board with a clock of their own, and each check reads what was clicked, where and when.
 // Run alone with: node test/logic/page-moves.test.js
-const {ok, eq, contentSource} = require('./harness');
+const {ok, eq, CHESS_PART, contentSource} = require('./harness');
 const {fakeWorld, fakeClock, sections} = require('../fake-world');
 const {part, stuck} = sections();
 const src = contentSource(), {world, decls, typos, blanks} = fakeWorld(src);
@@ -550,7 +550,7 @@ part('FOUR', async () => {
     const hint = {arrows: ['a'], region: 'R'}; F.now({hint, evalBar: {v: 1}}); const still = F.tick(); F.st.place = 'P2'; const moved = F.tick(), again = F.tick(); F.now({moveClass: {c: 1}}); F.st.place = 'P3'; const only = F.tick(); F.st.place = null; const gone = F.tick(); F.now({}); const stopped = [F.st.ticks.length, F.st.cleared, F.st.followTimer]; F.now({evalBar: {v: 2}});
     eq('FOLLOW: what is drawn moves with the board, watched by one timer while anything is drawn', [still, moved, again, only, gone, stopped, F.st.ticks.length], [[look], ['drawEvalBar {"v":1} B', 'drawHintArrows ["a"] R B', look], [look], ['drawMoveClass {"c":1} B', look], [look], [1, 1, null], 2]);
 
-    const DR = ['THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED', 'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift']; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, plans = []; const plan = new Function(decls(DR) + '; return planThinkDrift;')(); for (let i = 0; i < 4000; i++) { const p = plan(3000, rnd); if (p) plans.push(p); }
+    const DR = ['THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED', 'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift']; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, plans = []; const plan = new Function('std_normal', decls(DR) + '; return planThinkDrift;')(CHESS_PART.std_normal); for (let i = 0; i < 4000; i++) { const p = plan(3000, rnd); if (p) plans.push(p); }
     const angle = l => Math.atan2(l.dy, l.dx), turns = plans.flatMap(p => p.legs.slice(1).map((l, i) => { const d = Math.abs(angle(l) - angle(p.legs[i])) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); })), spans = plans.map(p => p.legs.reduce((a, l) => a + l.ms, 0));
     eq('HAND: every leg turns 40 to 140 degrees off the last, no run is shorter than 150 ms', [turns.length > 500, Math.min(...turns) > 0.69, Math.max(...turns) < 2.46, Math.min(...spans) >= 149, new Set(plans.map(p => Math.round(angle(p.legs[0])))).size > 5], [true, true, true, true, true]);
 });

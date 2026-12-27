@@ -1,6 +1,6 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
-const {fs, vm, ROOT, ok, MephistoControls, theme, contrast, skip, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource, settings, liveKeys, liveKeysDecl} = require('./harness');
+const {fs, vm, ROOT, ok, CHESS_PART, MephistoControls, theme, contrast, skip, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource, settings, liveKeys, liveKeysDecl} = require('./harness');
 const {python} = require('../python');
 const {fakeWorld} = require('../fake-world');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
@@ -6660,7 +6660,7 @@ print(json.dumps(r))`;
 (async () => {
     const cs = contentSource();
     const plan = ['THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED', 'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'].map(n => declSrc(cs, n)).join('\n') + '\n';
-    const mk = (src) => new Function(src + 'return planThinkDrift;')();
+    const mk = (src) => new Function('std_normal', src + 'return planThinkDrift;')(CHESS_PART.std_normal);
     const planThinkDrift = mk(plan), planOff = mk(plan.replace('const THINK_DRIFT = true;', 'const THINK_DRIFT = false;'));
     let s = 12345;
     const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
