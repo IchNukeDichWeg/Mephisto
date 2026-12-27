@@ -520,12 +520,13 @@ Stockfish and Fairy-Stockfish do not know the variant, and no engine for it is b
 **[TrapDoorEngine](https://github.com/IchNukeDichWeg/trapdoor-chess)** plays it: a free, open-source UCI engine with its
 neural network built in.
 
-- **macOS:** download `trapdoor-1.0-macos.tar.gz` from its
-  [releases](https://github.com/IchNukeDichWeg/trapdoor-chess/releases) and unpack it. It runs on Apple Silicon and on
+- **macOS:** download `trapdoor-<version>-macos.tar.gz` from its
+  [latest release](https://github.com/IchNukeDichWeg/trapdoor-chess/releases/latest) and unpack it. It runs on Apple Silicon and on
   Intel Macs with AVX2, from macOS 11. The file is not notarized, so unlock it once with
   `xattr -d com.apple.quarantine /path/to/trapdoor`.
-- **Linux:** clone the repository and run `make release`, which gives `build/trapdoor`. Nobody has tried this yet.
-- **Windows:** there is no build.
+- **Linux:** clone the repository and run `make release`, which gives `build/trapdoor`. The engine runs on
+  Linux, but nobody has tried it there together with Mephisto yet.
+- **Windows:** there is no build, so the engine does not run in Mephisto there. Its own analysis board runs in WSL.
 
 Then register it with the native-host installer:
 
@@ -533,8 +534,8 @@ Then register it with the native-host installer:
 native-host/install-native.sh --ext-id YOUR_EXTENSION_ID --trapdoor /path/to/trapdoor
 ```
 
-Version 1.0 does not know that a pawn can promote where it stands. It never plays that move and does not see it coming
-from the other side.
+The installer copies the engine, so run it again after you download a newer version. Version 1.0 does not know that a pawn
+can promote where it stands; every version since 1.1 does.
 
 Any other UCI engine that lists `trapdoor` under its `UCI_Variant` option works too. If its network is a separate file, add
 `--trapdoor-net /path/to/network.nnue`.
