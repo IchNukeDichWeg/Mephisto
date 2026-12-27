@@ -5,7 +5,7 @@ self.MephistoParts.arrowDraw = function (popup) {
 
 const {our_side, pawns_text, IS_CONTENT_SCRIPT, arrow_badge_ink} = popup;
 
-// See the config note: values under 1 are the pre-3.1.229 fraction, everything else is a percentage.
+// Values under 1 are the pre-3.1.229 fraction, everything else is a percentage.
 function read_arrow_opacity() {
     const raw = JSON.parse(MephistoConfig.get('arrow_opacity'));
     if (!Number.isFinite(raw) || raw <= 0) return 75;
@@ -22,9 +22,7 @@ function arrow_alpha(base) {
 }
 
 // Arrow Evals From: 'white', 'mine' (the side you play) or 'mover' (whoever plays the arrow). One switch
-// for the engine's arrows and yours, so a +1.2 never means different sides on two arrows. The list is
-// inline: the config is read at boot, above this line, while a const would be in its dead zone.
-function arrow_eval_side_of(v) { return ['white', 'mine', 'mover'].includes(v) ? v : 'white'; }
+// for the engine's arrows and yours, so a +1.2 never means different sides on two arrows.
 function arrow_pov_sign(stm) {
     const side = popup.config.arrow_eval_side;
     if (side === 'mine') return our_side() === 'black' ? -1 : 1;
@@ -177,6 +175,6 @@ function clear_annotations() {
     for (const layer of ['move', 'response', 'net', 'book']) paint_layer(layer);
 }
 
-return {read_arrow_opacity, arrow_eval_side_of, arrow_pov_sign, arrow_pov, arrow_label, arrow_side, paint_layer,
+return {read_arrow_opacity, arrow_pov_sign, arrow_pov, arrow_label, arrow_side, paint_layer,
     clear_annotations};
 };

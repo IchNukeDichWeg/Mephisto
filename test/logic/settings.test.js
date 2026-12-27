@@ -1,6 +1,6 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
-const {fs, vm: nodeVm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES, theme, contrast} = require('./harness');
+const {fs, vm: nodeVm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES, theme, contrast, settings, liveKeys} = require('./harness');
 // general.js takes `t` off MephistoI18n once at its top; a context for one piece of it, given the one, has the other
 const vm = {...nodeVm, createContext: (o = {}) => nodeVm.createContext(o.MephistoI18n && !o.t ? Object.assign(o, {t: (...a) => o.MephistoI18n.t(...a)}) : o)};
 const {optionsShell} = require('../options-shell');
@@ -273,7 +273,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const gj = generalSource();
     ok('Play Like Rating is a settings row on the maia3_elo key, live in an open panel',
        /id="maia3_elo_input"/.test(gh) && /registerFormElement\('maia3_elo', 'Play Like Rating:', 'input', 1500\)/.test(gj)
-       && /'maia2_oppo_elo', 'maia3_elo',/.test(psrc)); }
+       && liveKeys().includes('maia3_elo')); }
 {
     // ---- ERROR CODES: the registry in i18n.js, its 14 locales, the README, and where each code is wired ----
     const i18nSrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
@@ -3850,7 +3850,7 @@ const G7 = (() => {
        JSON.stringify(got) === JSON.stringify([['#0a5bd3', '#bf0000'], ['#0072b2', '#bf0000'], ['#123456', '#bf0000'], ['#0a5bd3', '#bf0000']]), got);
     ok('SIMP-PAL: the forced ramps follow the palette too, and an open panel picks a new palette up live',
        /const base = palette_color\(ours \? 'arrow_color_forced_ours' : 'arrow_color_forced_theirs'\);/.test(psrc)
-       && /\.\.\.ARROW_COLOR_KEYS, 'arrow_palette',/.test(psrc) && /arrow_palette: choice\('arrow_palette', MephistoConfig\.ARROW_PALETTES \|\| \[\], 'default'\),/.test(psrc));
+       && ['arrow_palette', ...Object.keys(settings.ARROW_COLORS)].every(k => liveKeys().includes(k)) && settings.SETTINGS.arrow_palette.join() === 'default,colorblind,custom');
 }
 // ---- SIMP-DETAIL: one Panel Detail preset over the four display-only switches; any other mix reads Custom ----
 {
@@ -4012,7 +4012,7 @@ const G7 = (() => {
     ok('SIMP-FIGHTER: the panel reads no contempt keys; contempt_pick runs on Fighter alone with a fixed 30; the other styles\' picker stands down for it',
        !/config\.contempt|MephistoConfig\.get\('contempt|'contempt_cp'|'contempt',/.test(psrc)
        && /function contempt_pick\(best\) \{\n(    \/\/.*\n)*    if \(config\.playstyle !== 'fighter' \|\| !best \|\| !playstyle_applies\(\)\) return best;\n    const margin = CONTEMPT_CP;/.test(psrc)
-       && /\nconst CONTEMPT_CP = 30;\n/.test(psrc) && /'ultra', 'fighter'\];/.test(psrc)
+       && /\nconst CONTEMPT_CP = 30;\n/.test(psrc) && settings.SETTINGS.playstyle.includes('fighter')
        && /if \(!style \|\| style === 'balanced' \|\| style === 'fighter'\) return best;/.test(psrc));
     ok('SIMP-FIGHTER: PGN modes and the diagnostics report still name it',
        (psrc.match(/\.concat\(config\.playstyle === 'fighter' \? \['fighter'\] : \[\]\)/g) || []).length === 2);
@@ -4034,7 +4034,7 @@ const G7 = (() => {
        opts(ph, 'qs_tb_show') === 'both,tablebase,engine'
        && /change_setting\('tablebase_show', /.test(pj)
        && /row\.style\.display = config\.tablebase \? '' : 'none';/.test(pj)
-       && /\['qs_tb_show', tb_show\(\)\]/.test(pj) && /'playstyle', 'tablebase_show',/.test(pj));
+       && /\['qs_tb_show', config\.tablebase_show\]/.test(pj) && settings.SETTINGS.tablebase_show.join() === 'both,tablebase,engine' && liveKeys().includes('tablebase_show'));
 }
 // ---- SIMP-BEYOND-ADV: the token, own book, local tablebases and host path rows sit under Beyond's Advanced ----
 {
@@ -4097,7 +4097,7 @@ const G7 = (() => {
     ok('SIMP-THEME: the panel follows System live without a rebuild, wires one listener, and a fixed theme ignores the system',
        before === false && after === true && cls.on === false && typeof listener === 'function', [before, after, cls.on]);
     ok('SIMP-THEME: the panel reads theme at boot, rebuilds on a theme change, and no longer reads dark_mode',
-       /theme: MephistoConfig\.theme\(\),/.test(pj) && /\['pieces', 'board', 'coordinates', 'theme'\]\.some/.test(pj) && !/dark_mode/.test(pj));
+       /config\.theme = MephistoConfig\.theme\(\);/.test(pj) && /\['pieces', 'board', 'coordinates', 'theme'\]\.some/.test(pj) && !/dark_mode/.test(pj));
     ok('SIMP-THEME: a fresh install is written System; the Appearance page has the three-way select and no Dark Mode toggle',
        /if \(details\.reason !== 'install'\) return;[\s\S]{0,400}chrome\.storage\.local\.set\(\{theme: '"system"'\}\)/.test(bg)
        && /<select id="theme_select">\s*<option value="light"[^>]*>Light<\/option>\s*<option value="dark"[^>]*>Dark<\/option>\s*<option value="system"[^>]*>System<\/option>/.test(ah)

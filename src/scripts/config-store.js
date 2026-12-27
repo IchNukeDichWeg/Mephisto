@@ -225,7 +225,109 @@
     const MIGRATIONS = [mergeMaiaEntries, matchByDefault, pvKeysToHotkeys, retireClockPace, foldVariances,
         detectArrowPalette, contemptToFighter, darkModeToTheme, addTrickyBadge, splitFourpcFollow];
 
+    // EVERY SETTING OF THE PANEL AND ITS DEFAULT, once: the panel reads its config by this table, and the Settings
+    // pages take their defaults from it. [5, 1, 50] is a number with its limits, ['time', 'depth'] a choice (both
+    // start with the default), null is "not set", which the reader has to handle.
+    const SETTINGS = {
+        // ---- the engine and its search ----
+        engine: 'stockfish-19-nnue', variant: 'chess',
+        // 'auto' reads chess.com's mode chip; the mode changes the rules, so a wrong read needs a manual fix
+        fourpc_mode: 'auto',
+        elo: 0,                       // strength cap; 0 is full strength (no UCI_LimitStrength)
+        rodent_personality: '---',    // Rodent's own default
+        maia_level: '1500',           // which Maia-1 net (rating band)
+        maia3_elo: 1500,              // Play like: Maia-3's rating and Maia-2's own side (600-2600, live, not a reload)
+        maia2_oppo_elo: 1500,
+        // Both budgets are kept: a depth is reproducible on any machine, a time is not. Never under 50 ms:
+        // `go movetime 0` has no time stop in Stockfish, and Autoplay stalled.
+        search_mode: ['time', 'depth'], compute_time: [300, 50], compute_depth: 16,
+        // the budget of the open-ended search (Autoplay off, Help, Manual, pondering); not set: engineDefaults decides
+        analysis_limit_mode: ['time', 'depth', 'nodes'], analysis_limit: null,
+        multiple_lines: 1,
+        get threads() { return api.defaultThreads(); },
+        memory: 0,                    // 0 is what engineDefaults gives the engine
+        ponder: false,                // off, the search on the opponent's turn gets at most 2 threads
+        playstyle: ['balanced', 'attacking', 'quiet', 'greedy', 'space', 'sacrifice', 'safe', 'drawish', 'disrespect', 'ultra', 'fighter'],
+
+        // ---- playing ----
+        autoplay: false, help_mode: false, simon_says_mode: false, premove: false,
+        manual_mode: false,           // search until the play-move hotkey; overrides clock pacing, never auto-fires
+        premove_plies: [2, 1, 5],     // forced premove chain (1 is single premoves), certified at PREMOVE_CERT_DEPTH
+        background_play: false,       // off: only move while the game tab is focused and visible
+        python_autoplay_backend: false, drag_moves: false,
+        direct_moves: false,          // through the page (lichess game socket, chess.com board API), not two clicks
+        grind_mode: false, grind_delay: [5, 0, 600], accept_rematch: false,
+        grind_max_games: [0, 0, 999], grind_max_day: [0, 0, 999], grind_idle_min: [0, 0, 240],   // 0 is off
+        auto_resign: false, auto_resign_cp: 900, auto_draw: false,
+        bot_tricks: false, bot_trick_game: 'auto', bot_trick_delay: [500, 0], bot_trick_pgn: '',
+
+        // ---- timing ----
+        humanize: false, clock_mode: false, mirror_mode: false, human_times: false, complexity_clock: false,
+        mirror_ratio: 90,             // % of the opponent's spend
+        time_trouble: false, time_trouble_at: 30,   // seconds
+        think_time: 0, move_time: [400, 0],         // ms, the second one of cursor travel to the target square
+
+        // ---- opening books and tablebases ----
+        // `explorer` draws the overlay, `book_play` plays a book move: the overlay never changes play
+        explorer: false, book_play: false, explorer_db: 'masters',
+        // wins only: a book of every game holds the openings they lost with
+        player_book: false, player_book_user: '', player_book_wins: true,
+        tablebase: false, tablebase_show: ['both', 'tablebase', 'engine'],   // the second is display only
+
+        // ---- what the panel and the board show ----
+        language: 'en', theme: 'system', pieces: 'wikipedia.svg', board: 'brown', coordinates: false, compact: false,
+        computer_evaluation: true, eval_bar: false, eval_history: false, live_stats: false, session_stats: false,
+        material_balance: false, square_heatmap: false, move_reason: false, move_notation: ['san', 'uci'],
+        live_classify: false, live_classify_which: null,   // the classes shown, all when not set
+        class_on_board: false,        // the verdict badge on the site's board, whatever the panel's own board does
+        threat_analysis: false, threat_human: false, threat_human_elo: 1500,   // their likely human reply (Maia)
+        safety_net: false, safety_net_mode: 'quiet', safety_net_drop: 10,
+        opp_alert: false,             // their inaccuracies, mistakes and blunders, only at trustworthy depth
+        refute: false,                // draw the punishing line after a bad move
+        second_opinion: false,        // a human net beside the engine
+        human_error: false,           // one plausible human error, shown and never played
+        opp_prep: false,              // their own recent games, long games only
+        game_log: false,              // write evals into the copied PGN
+        hide_opponent: false,         // blur the opponent's name and avatar, for screenshots and screen sharing
+        streamer_alert: false,
+
+        // ---- arrows ----
+        arrow_opacity: [75, 1, 100],  // percent
+        arrow_rank: true, arrow_labels: false, arrow_eval_side: ['white', 'mine', 'mover'],
+        user_arrow_evals: false, user_arrow_replies: [0, 0, 5],   // a second engine
+        forced_lines: [0, 0, 5],      // plies of a forced continuation; past 5 the arrows stop being readable
+        pv_walk: false, pv_walk_limit: [5, 1, 50],   // the whole PV, grey and numbered; past 50 plies it is just ink
+        // The arrow_color_* keys follow below; '' is the palette's own colour. A stored one is checked where it is
+        // used (user_color).
+        arrow_palette: ['default', 'colorblind', 'custom'],
+
+        // ---- puzzles, diagnostics ----
+        puzzle_mode: false, puzzle_auto_next: false, puzzle_capture: false, puzzle_capture_cdp: false,
+        verbose_log: false,           // forces the worker trace on even while the tab is focused
+    };
+
     const api = {
+        SETTINGS,
+        // A setting's default, and its value: the default when it is unset, unreadable or of another type. Import
+        // checks only that a value is JSON, and a hand-edited "pieces": 1 left the panel dead on every site.
+        settingDefault(key) {
+            const rule = SETTINGS[key];
+            return Array.isArray(rule) ? rule[0] : rule;
+        },
+        setting(key) {
+            const rule = SETTINGS[key], d = this.settingDefault(key);
+            let v = null;
+            try { v = JSON.parse(this.get(key)); } catch { /* corrupt */ }
+            if (d === null) return v;
+            if (typeof d === 'number') {
+                const [, lo, hi] = Array.isArray(rule) ? rule : [];
+                const n = typeof v === 'string' ? parseFloat(v) : v;   // an older version stored some as text
+                // a stored 0 is "not set" unless the range begins with it
+                return Number.isFinite(n) && (n || lo === 0) ? Math.max(lo ?? n, Math.min(hi ?? n, n)) : d;
+            }
+            if (typeof v !== typeof d) return d;
+            return typeof d === 'boolean' || (Array.isArray(rule) ? rule.includes(v) : v) ? v : d;
+        },
         // the stored JSON string, or null when absent (localStorage.getItem's contract)
         get(key) {
             if (key in CACHE) return CACHE[key] ?? null;   // undefined: removed before the load was in
@@ -272,11 +374,10 @@
         RETIRED_ENGINES: {'stockfish-dev-nnue': 'stockfish-19-nnue',
                           'stockfish-18-small-nnue': 'stockfish-19-small-nnue'},
 
-        // ARROW PALETTES: shipped, colour-blind, or Custom (the arrow_color_* keys, kept whichever is
+        // THE ARROW PALETTES: shipped, colour-blind, or Custom (the arrow_color_* keys, kept whichever is
         // picked). The colour-blind set: the eight Okabe-Ito colours, three greys and four extras, one
         // per family. Tablebase, refutation and forced-theirs picked by worst CIELAB distance under
         // simulated deutan/protan/tritan vision (Machado 2009): >= 33, >= 31, and 5 -> 23.
-        ARROW_PALETTES: ['default', 'colorblind', 'custom'],
         // every arrow family and its shipped colour, in the order of the rows on Appearance
         ARROW_COLORS: {
             arrow_color_line1: '#0a5bd3', arrow_color_line2: '#0f9d58', arrow_color_line3: '#e0a400',
@@ -507,6 +608,8 @@
             return true;
         },
     };
+
+    for (const k in api.ARROW_COLORS) SETTINGS[k] = '';
 
     let following = false;
     function follow() {

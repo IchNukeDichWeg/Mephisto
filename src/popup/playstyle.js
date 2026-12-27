@@ -14,8 +14,6 @@ const PLAYSTYLE_MARGIN = 35;   // cp; a hair under the noise between near-equal 
 const PLAYSTYLE_PROB_RATIO = 0.66;
 // Disrespect's "already winning": +6 before the move, still +2 after it.
 const PLAYSTYLE_WINNING_CP = 600, PLAYSTYLE_WINNING_AFTER_CP = 200;
-const PLAYSTYLE_STYLES = ['balanced', 'attacking', 'quiet', 'greedy', 'space',
-                          'sacrifice', 'safe', 'drawish', 'disrespect', 'ultra', 'fighter'];
 const PLAYSTYLE_PIECE_VAL = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 0};
 
 // Every style is one number read off the move; the picker takes the highest inside the tolerance.
@@ -136,5 +134,5 @@ function playstyle_pick(best) {
     return pick;
 }
 
-return {PLAYSTYLE_STYLES, playstyle_applies, update_playstyle_row, playstyle_pick};
+return {playstyle_applies, update_playstyle_row, playstyle_pick};
 };

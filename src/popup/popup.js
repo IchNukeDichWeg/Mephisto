@@ -454,141 +454,16 @@ function wire_pick_blur(root) {
     root.addEventListener('click', blur_after_pointer_click);
 }
 
-// The panel's config from the settings store: removed engines migrated to the default, defaults filled in.
+// The panel's config: every setting of MephistoConfig.SETTINGS, and the few whose value is more than what is stored.
 function read_config() {
-    const stored = (k) => JSON.parse(MephistoConfig.get(k));
-    // a count kept within [lo, hi]; unset or 0 is `d`
-    const bounded = (k, lo, hi, d) => Math.max(lo, Math.min(hi, stored(k) || d));
-    // one of `allowed`; unset, unknown or unreadable is `d`
-    const choice = (k, allowed, d) => {
-        try {
-            const v = JSON.parse(MephistoConfig.get(k) || JSON.stringify(d));
-            return allowed.includes(v) ? v : d;
-        } catch (e) { return d; }
-    };
-    const computeTime = stored('compute_time');
+    const config = Object.fromEntries(Object.keys(MephistoConfig.SETTINGS).map(k => [k, MephistoConfig.setting(k)]));
     // engines dropped in this version: migrate stale selections to the default
-    const REMOVED_ENGINES = ['stockfish-6', 'stockfish-16-nnue-40', 'stockfish-16-nnue-7', 'lc0', 'stockfish-17-nnue-79'];
-    let storedEngine = stored('engine');
-    // a non-string (a hand-edited import) would reach every engine-id comparison as-is
-    if (typeof storedEngine !== 'string' || REMOVED_ENGINES.includes(storedEngine)) storedEngine = null;
-    const engine = storedEngine || DEFAULT_ENGINE;
-    return {
-        engine,
-        // 4PC mode override: 'auto' reads chess.com's mode chip; the mode changes the rules, so a wrong read needs a manual fix.
-        fourpc_mode: stored('fourpc_mode') || 'auto',
-        elo: stored('elo') || 0, // strength cap; 0 = full strength (no UCI_LimitStrength)
-        tablebase_show: stored('tablebase_show') || 'both', // both | tablebase | engine (display only)
-        player_book_user: JSON.parse(MephistoConfig.get('player_book_user') || '""'),
-        // wins only, on by default: a book of every game holds the openings they lost with
-        player_book_wins: (stored('player_book_wins') !== false),
-        rodent_personality: stored('rodent_personality') || '---', // '---' = Rodent's own default
-        maia_level: stored('maia_level') || '1500', // which Maia net (rating band) when engine=maia
-        maia3_elo: stored('maia3_elo') || 1500, // Play like: Maia-3's rating and Maia-2's own side (600-2600, live, not a reload)
-        compute_time: (computeTime != null) ? clamp_compute_time(computeTime) : 300,
-        // Time or depth, both kept as separate keys: a depth is reproducible on any machine, a ms budget is not.
-        search_mode: (stored('search_mode') === 'depth') ? 'depth' : 'time',
-        grind_delay: Math.max(0, Math.min(600, JSON.parse(MephistoConfig.get('grind_delay') ?? '5') ?? 5)),
-        // Grind Mode's limits, 0 = off
-        grind_max_games: bounded('grind_max_games', 0, 999, 0),
-        grind_max_day: bounded('grind_max_day', 0, 999, 0),
-        grind_idle_min: bounded('grind_idle_min', 0, 240, 0),
-        move_notation: (stored('move_notation') === 'uci') ? 'uci' : 'san',
-        // drawn unconditionally before it became a setting, so ON by default
-        arrow_rank: (stored('arrow_rank') !== false),
-        user_arrow_replies: bounded('user_arrow_replies', 0, 5, 0),
-        arrow_eval_side: arrow_eval_side_of(stored('arrow_eval_side')),
-        // plies of a FORCED continuation drawn ahead; past 5 the arrows stop being readable
-        forced_lines: bounded('forced_lines', 0, 5, 0),
-        // the whole PV, grey and numbered (a revisable suggestion, not certainty); past 50 plies it is just ink
-        pv_walk_limit: bounded('pv_walk_limit', 1, 50, 5),
-        arrow_palette: choice('arrow_palette', MephistoConfig.ARROW_PALETTES || [], 'default'),
-        // user arrow colours: raw '#rrggbb', validated at use (user_color) so a bad value falls back
-        ...Object.fromEntries(ARROW_COLOR_KEYS.map(k => {
-            let v = ''; try { v = stored(k) || ''; } catch (e) { /* junk -> default */ }
-            return [k, v];
-        })),
-        // forced premove chain depth (1 = single premoves); certification depth is PREMOVE_CERT_DEPTH
-        premove_plies: bounded('premove_plies', 1, 5, 2),
-        // percentage 1..100; values under 1 are the old 0..1 fraction (1 is 1%), see read_arrow_opacity
-        arrow_opacity: read_arrow_opacity(),
-        live_classify_which: (() => {
-            try {
-                const v = stored('live_classify_which');
-                return Array.isArray(v) ? v : null;
-            } catch (e) { return null; }
-        })(),
-        threads: stored('threads') || MephistoConfig.defaultThreads(),
-        think_time: stored('think_time') ?? 0,
-        move_time: stored('move_time') ?? 400, // ms of cursor travel to the target square (M2)
-        mirror_ratio: stored('mirror_ratio') || 90, // % of the opponent's spend
-        time_trouble_at: stored('time_trouble_at') || 30, // seconds
-        computer_evaluation: stored('computer_evaluation') ?? true,
-        bot_trick_delay: stored('bot_trick_delay') ?? 500,
-        autoplay: stored('autoplay') ?? false,
-        // budget of the open-ended search (Autoplay off / Help / Manual / ponder); 61 = infinite, null = not stored
-        analysis_limit_mode: choice('analysis_limit_mode', ANALYSIS_LIMIT_MODES, 'time'),
-        analysis_limit: stored('analysis_limit'),
-        memory: Number(stored('memory')) || MephistoConfig.engineDefaults(engine).memory,
-        explorer_db: JSON.parse(MephistoConfig.get('explorer_db') || '"masters"'),
-        playstyle: choice('playstyle', PLAYSTYLE_STYLES, 'balanced'),
-        theme: MephistoConfig.theme(),
-        // The stored value, or this default when it is unset, falsy or of another type. Import checks only
-        // that a value is JSON, so a hand-edited "pieces": 1 reached `config.pieces.split` below as a number
-        // and threw, leaving the panel dead on every site. A numeric string still counts as its number.
-        ...Object.fromEntries(Object.entries({
-            variant: 'chess', maia2_oppo_elo: 1500, compute_depth: 16, multiple_lines: 1,
-            auto_resign_cp: 900, safety_net_mode: 'quiet', safety_net_drop: 10, bot_trick_game: 'auto',
-            bot_trick_pgn: '', threat_human_elo: 1500, language: 'en', pieces: 'wikipedia.svg', board: 'brown',
-        }).map(([k, d]) => {
-            const v = stored(k);
-            if (typeof d === 'number') return [k, Number(v) || d];
-            return [k, (v && typeof v === 'string') ? v : d];
-        })),
-        // Switches, off unless stored on. The content script only sees keys listed here; an unlisted setting
-        // silently does nothing.
-        ...Object.fromEntries([
-            'grind_mode', 'accept_rematch', 'arrow_labels',
-            // Evals on Your Arrows (see user-arrows.js): off by default, it is a second engine
-            'user_arrow_evals',
-            'pv_walk', 'live_stats', 'live_classify', 'material_balance', 'square_heatmap',
-            // the verdict badge on the SITE's board, independent of the panel board's toggle
-            'class_on_board',
-            'streamer_alert', 'humanize', 'clock_mode', 'puzzle_auto_next', 'drag_moves',
-            // diagnostics: forces the worker trace on even while the tab is focused
-            'verbose_log',
-            'mirror_mode', 'human_times', 'session_stats', 'auto_resign', 'auto_draw', 'complexity_clock', 'time_trouble',
-            // Manual Mode: search until the play-move hotkey; overrides clock pacing, never auto-fires
-            'manual_mode',
-            // flags opponent inaccuracies/mistakes/blunders (Lichess win%), only at trustworthy depth
-            'opp_alert',
-            'threat_analysis',
-            // the HUMAN's likely reply beside the engine's (Maia, standard chess only)
-            'threat_human',
-            'safety_net', 'bot_tricks', 'simon_says_mode', 'premove',
-            // Pondering: full-thread search on the opponent's turn; off, that search gets at most 2 threads
-            'ponder',
-            'tablebase',
-            'refute',           // draw the punishing line after a bad move
-            'game_log',         // write evals into the copied PGN
-            'second_opinion',   // a human net beside the engine
-            'human_error',      // one plausible human error, shown and never played
-            'opp_prep',         // their own recent games, long games only
-            'player_book', 'move_reason', 'eval_history',
-            // blur the opponent's name and avatar, for screenshots and screen sharing
-            'hide_opponent',
-            // `explorer` draws the overlay, `book_play` plays a book move: independent, the overlay never changes play
-            'explorer', 'book_play',
-            'puzzle_mode',
-            // listed so try_puzzle_capture sees them (the panel builds its config from named keys)
-            'puzzle_capture', 'puzzle_capture_cdp',
-            'help_mode', 'eval_bar', 'python_autoplay_backend', 'coordinates', 'compact',
-            // play our turn's move through the page (lichess game socket, chess.com board API), not two clicks
-            'direct_moves',
-            // off: only move while the game tab is focused and visible
-            'background_play',
-        ].map(k => [k, stored(k) || false])),
-    };
+    if (['stockfish-6', 'stockfish-16-nnue-40', 'stockfish-16-nnue-7', 'lc0', 'stockfish-17-nnue-79'].includes(config.engine)) config.engine = DEFAULT_ENGINE;
+    config.memory ||= MephistoConfig.engineDefaults(config.engine).memory;
+    config.theme = MephistoConfig.theme();
+    config.arrow_opacity = read_arrow_opacity();
+    if (!Array.isArray(config.live_classify_which)) config.live_classify_which = null;
+    return config;
 }
 
 // Toolbar popup: bind to the active tab before listeners go on, else the cross-tab guard fails open.
@@ -1482,10 +1357,10 @@ function wire_panel_style() {
 function wire_tablebase_show() {
     const tbSel = PANEL_ROOT.getElementById('qs_tb_show');
     if (tbSel) {
-        tbSel.value = tb_show();
+        tbSel.value = config.tablebase_show;
         update_tb_show_row();
         tbSel.addEventListener('change', () => {
-            change_setting('tablebase_show', TB_SHOW_MODES.includes(tbSel.value) ? tbSel.value : 'both');
+            change_setting('tablebase_show', tbSel.value);
         });
     }
 }
@@ -1497,10 +1372,9 @@ function wire_playstyle() {
         styleSel.value = config.playstyle || 'balanced';
         update_playstyle_row();
         styleSel.addEventListener('change', () => {
-            const v = PLAYSTYLE_STYLES.includes(styleSel.value) ? styleSel.value : 'balanced';
             const width = effective_multipv();
-            config.playstyle = v;
-            save_setting('playstyle', v);
+            config.playstyle = styleSel.value;
+            save_setting('playstyle', config.playstyle);
             push_config();
             // balanced <-> a style moves the search between one line and two
             if (effective_multipv() !== width) search_again_at_new_width();
@@ -2538,7 +2412,6 @@ const PV_WALK_COLOR = '#8f8f8f';
 
 // User arrow colours (Appearance): '#rrggbb' per family, junk falls back to the default; the forced
 // ramps derive their shades from the base.
-const ARROW_COLOR_KEYS = Object.keys(MephistoConfig.ARROW_COLORS);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 // The palette (Appearance) decides which colours count: Default = shipped, Colour-blind = config-store's
 // table, Custom = the stored keys (kept under every palette, ignored only here).
@@ -2570,7 +2443,6 @@ function searching_by_depth() {
 // mode. The mode is the unit; nodes are log-spaced (1M..1B). KEEP IN STEP WITH general.js's copy (the
 // options page can't share a file with this content script); the ladder asserts they agree.
 const ANALYSIS_LIMIT_MAX = 61;                 // the position that means "no limit"
-const ANALYSIS_LIMIT_MODES = ['time', 'depth', 'nodes'];
 function analysis_limit_value(mode, pos) {
     // only missing/non-numeric is No Limit; a stored 0 clamps to 1 like the slider thumb
     const n = pos == null || pos === '' ? NaN : Number(pos);
@@ -3445,9 +3317,6 @@ function request_tablebase(fen) {
     });
 }
 
-// 50 is the panel stepper's floor: `go movetime 0` has no time stop in Stockfish, and Autoplay stalled.
-function clamp_compute_time(ms) { return Math.max(50, +ms || 0); }
-
 // The solved move for THIS position, or null: moves[0] (lichess sorts best-first); nothing to weigh.
 function tablebase_pick(fen) {
     if (!tablebase_enabled()) return null;
@@ -3462,17 +3331,13 @@ function tablebase_pick(fen) {
     return /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best ?? '') ? best : null;
 }
 
-// WHICH OF THE TWO ANSWERS GETS THE SCREEN at <=7 pieces: drawn together they were unreadable (the
-// tablebase move wore line 1's blue, 2026-08-30). Display only: the tablebase still decides the move.
-const TB_SHOW_MODES = ['both', 'tablebase', 'engine'];
 // amber: no engine line, book, threat or PV-walk colour, so it never reads as an engine-ranked line
 const TB_COLOR = '#f59e0b';
-function tb_show() {
-    return TB_SHOW_MODES.includes(config.tablebase_show) ? config.tablebase_show : 'both';
-}
-function tb_show_tb() { return tb_show() !== 'engine'; }
+// WHICH OF THE TWO ANSWERS GETS THE SCREEN at <=7 pieces: drawn together they were unreadable (the
+// tablebase move wore line 1's blue, 2026-08-30). Display only: the tablebase still decides the move.
+function tb_show_tb() { return config.tablebase_show !== 'engine'; }
 // the engine keeps the screen unless the tablebase owns it AND answered (else >7 men shows nothing)
-function tb_show_engine(fen) { return tb_show() !== 'tablebase' || !tablebase_pick(fen ?? last_eval.fen); }
+function tb_show_engine(fen) { return config.tablebase_show !== 'tablebase' || !tablebase_pick(fen ?? last_eval.fen); }
 
 // The verdict label (the readout names the move), always from YOUR side: from the side to move it
 // swung winning/losing every ply. Only the sentence changes, not the move.
@@ -4092,7 +3957,7 @@ function our_side() {
 }
 
 // before the parts that take its functions at their call (User Arrows takes arrow_pov)
-const {read_arrow_opacity, arrow_eval_side_of, arrow_pov_sign, arrow_pov, arrow_label, arrow_side, paint_layer,
+const {read_arrow_opacity, arrow_pov_sign, arrow_pov, arrow_label, arrow_side, paint_layer,
     clear_annotations} = self.MephistoParts.arrowDraw(popup);
 const {on_computer_play_page, bot_select_title, sync_bot_row, rebuild_bot_row, run_bot_trick} = self.MephistoParts.botTricks(popup);
 
@@ -6325,7 +6190,7 @@ function hz_clock_rail(ms, fen, exact, share = HZ_CLOCK_SHARE_MAX) {
     return Math.max(paid, hz_flag_guard(hz_rail_cap(ms, cap, exact), fen, exact));
 }
 
-const {PLAYSTYLE_STYLES, playstyle_applies, update_playstyle_row, playstyle_pick} = self.MephistoParts.playstyle(popup);
+const {playstyle_applies, update_playstyle_row, playstyle_pick} = self.MephistoParts.playstyle(popup);
 
 // FIGHTER: spends up to CONTEMPT_CP to avoid a move that ends the game as a draw, on the spot or down
 // its own level line; otherwise the engine's move is untouched. The draw is chess.js's verdict on a
@@ -7511,36 +7376,10 @@ function own_variant_pick(is_trapdoor) {
 // Options-page changes reaching a live panel: `config` is a snapshot pushed to the content script, so
 // without this a changed setting (Background Play, Tablebase, Search Time) reached neither. Not `engine`
 // and `variant`: every tab shares the storage, and one panel's own switch would reload all the others.
-const LIVE_CONFIG_KEYS = [
-    'language',
-    'autoplay', 'premove', 'ponder', 'tablebase', 'background_play', 'hide_opponent',
-    // content-script-only, read from the pushed snapshot
-    'grind_mode', 'grind_delay', 'grind_max_games', 'grind_max_day', 'grind_idle_min', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp',
-    'python_autoplay_backend', 'direct_moves',
-    'explorer', 'book_play', 'explorer_db', 'help_mode', 'humanize', 'clock_mode', 'mirror_mode',
-    'manual_mode', 'eval_bar', 'eval_history', 'live_stats', 'puzzle_mode', 'simon_says_mode', 'threat_analysis',
-    'threat_human', 'threat_human_elo',
-    'safety_net', 'safety_net_mode', 'safety_net_drop',
-    'bot_tricks', 'bot_trick_game', 'bot_trick_delay', 'bot_trick_pgn',
-    'computer_evaluation', 'multiple_lines', 'compute_time', 'compute_depth', 'search_mode',
-    'live_classify', 'class_on_board', 'live_classify_which', 'playstyle', 'tablebase_show',
-    'complexity_clock', 'human_times',
-    'player_book', 'player_book_user', 'player_book_wins',
-    'auto_resign', 'auto_resign_cp', 'auto_draw', 'session_stats',
-    'refute', 'second_opinion', 'human_error', 'opp_prep', 'game_log',
-    'mirror_ratio', 'time_trouble', 'time_trouble_at',
-    'maia2_oppo_elo', 'maia3_elo', 'rodent_personality',
-    'analysis_limit', 'analysis_limit_mode',
-    'arrow_opacity', 'arrow_rank', 'arrow_labels', 'arrow_eval_side', 'user_arrow_evals', 'user_arrow_replies', 'move_notation', 'forced_lines', 'pv_walk', 'pv_walk_limit',
-    'premove_plies', 'move_time', 'move_reason',
-    'material_balance', 'square_heatmap',
-    ...ARROW_COLOR_KEYS, 'arrow_palette',
-    'think_time', 'elo', 'threads', 'memory', 'opp_alert', 'theme',
-    'verbose_log', 'fourpc_mode', 'puzzle_auto_next',
-    'drag_moves',
-    // only the hints: the listener reads the bindings fresh on every keypress
-    'hotkeys',
-];
+// Nor what the panel builds once as it opens; for the look, on_config_storage_changed reopens it.
+// 'hotkeys' is only the hints: the listener reads the bindings fresh on every keypress.
+const LIVE_CONFIG_KEYS = [...Object.keys(MephistoConfig.SETTINGS), 'hotkeys']
+    .filter(k => !['engine', 'variant', 'maia_level', 'compact', 'pieces', 'board', 'coordinates'].includes(k));
 
 let resync_after_config_change = false;
 
@@ -7691,8 +7530,7 @@ function on_config_storage_changed(changes, area) {
         if (key === 'hotkeys') { annotate_hotkey_labels(); continue; }
         if (changes[key].newValue === undefined && !UNSET_LIVE_KEYS.includes(key)) { reload_after_reset(); continue; }
         // read as at boot, with its default and limits (the store took the change in before this listener ran)
-        let value;
-        try { value = (fresh ??= read_config())[key]; } catch (e) { continue; }
+        const value = (fresh ??= read_config())[key];
         if (value === config[key]) continue;
         config[key] = value;
         touched = true;
@@ -7847,7 +7685,7 @@ function sync_quick_settings() {
     const moveTime = PANEL_ROOT.getElementById('qs_move');
     if (moveTime && String(moveTime.value) !== String(config.move_time)) moveTime.value = config.move_time;
     // a stale row let stepping Multi Lines jump more than one line or undo the change
-    for (const [id, v] of [['qs_playstyle', config.playstyle || 'balanced'], ['qs_tb_show', tb_show()],
+    for (const [id, v] of [['qs_playstyle', config.playstyle || 'balanced'], ['qs_tb_show', config.tablebase_show],
                            ['qs_fourpc_mode', config.fourpc_mode || 'auto'], ['qs_lines', config.multiple_lines],
                            ['qs_maia2_oppo', config.maia2_oppo_elo], ['qs_threads', config.threads], ['qs_memory', config.memory]]) {
         const el = PANEL_ROOT.getElementById(id);

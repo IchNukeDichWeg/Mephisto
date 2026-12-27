@@ -131,5 +131,17 @@ function clickWiring(src, id) {
     return declSrc(src, m[1]) + '\n' + lines[0].trim() + '\n';
 }
 
-module.exports = {largeBoardSource, source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, pageScripts, panelScripts, panelFiles, panelSource, contentSource,
+// The real settings store without a browser: its table of settings (SETTINGS, settingDefault) and its rules. Give
+// Object.create(settings, {get: {value: ...}}) a store of your own to read by them.
+const settings = (() => {
+    const c = vm.createContext({location: {protocol: 'https:'}, navigator: {}, console});
+    c.self = c;
+    vm.runInContext(source('src/scripts/config-store.js'), c);
+    return c.MephistoConfig;
+})();
+// the settings an open panel takes at once, and their declaration for a slice of the panel
+const liveKeys = () => vm.runInNewContext(declSrc(panelSource(), 'LIVE_CONFIG_KEYS') + '; LIVE_CONFIG_KEYS', {MephistoConfig: settings});
+const liveKeysDecl = () => `const LIVE_CONFIG_KEYS = ${JSON.stringify(liveKeys())};\n`;
+
+module.exports = {settings, liveKeys, liveKeysDecl, largeBoardSource, source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, pageScripts, panelScripts, panelFiles, panelSource, contentSource,
     workerSource, reviewSource, analysisSource, generalSource, offscreenSource, declSrc, declsOf, methodSrc, clickWiring};

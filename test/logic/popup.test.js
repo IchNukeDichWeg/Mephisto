@@ -1,6 +1,6 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
-const {fs, vm, ROOT, ok, MephistoControls, theme, contrast, skip, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource} = require('./harness');
+const {fs, vm, ROOT, ok, MephistoControls, theme, contrast, skip, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource, settings, liveKeys, liveKeysDecl} = require('./harness');
 const {python} = require('../python');
 const {fakeWorld} = require('../fake-world');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
@@ -1014,7 +1014,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('panel-board.js calls onRender after the board is in the DOM (8x8 renderer)',
        /host\.appendChild\(board\);\s*\n\s*if \(onRender\) \{ try \{ onRender\(pos, board\)/.test(pb));
     ok('both toggles are live config keys and re-render the board on change (the 8x8 one only: VIS-PANELBOARD-10)',
-       /'material_balance', 'square_heatmap',/.test(psrc)
+       ['material_balance', 'square_heatmap'].every(k => liveKeys().includes(k))
        && /key === 'material_balance' \|\| key === 'square_heatmap'\) && !fourpc_board_shown\(\)\) \{ try \{ board\.resize\(\)/.test(psrc));
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     ok('#material is one clipped line and costs no height while hidden',
@@ -1386,9 +1386,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /hideRow\('rodent_personality_section', !RODENT\.includes\(engine_select\.getValue\(\)\)\)/.test(gj));
     ok('the setting defaults to the engine\'s own default',
        /registerFormElement\('rodent_personality', [^)]*'select', '---'\)/.test(gj)
-       && /rodent_personality: stored\('rodent_personality'\) \|\| '---'/.test(pj));
+       && settings.settingDefault('rodent_personality') === '---');
     ok('a change on the settings page reaches an open panel',
-       /'rodent_personality',/.test(pj) && /key === 'rodent_personality' && RODENT_ENGINES\.includes/.test(pj));
+       liveKeys().includes('rodent_personality') && /key === 'rodent_personality' && RODENT_ENGINES\.includes/.test(pj));
 
     // THE REAL configure object, executed: the Personality always travels for Rodent (the host keeps
     // the last value it was given), never for anything else, and the Elo cap stays in each engine's
@@ -1669,8 +1669,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // the hidden-tab return comes before anything, the POPUP4-1 latch clear included: a hidden game tab must not lift it
     ok('Puzzle Mode follows the page only from the visible tab', /if \(typeof document !== 'undefined' && document\.hidden\) return;\s*if \(!onPuzzlePage\) set_stored_flag\('puzzle_follow_done', false\);[^\n]*\n\s*if \(onPuzzlePage === !!config\.puzzle_mode\)/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
-    const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
-    const missing = ['grind_mode', 'grind_delay', 'grind_max_games', 'grind_max_day', 'grind_idle_min', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp'].filter(k => !live.includes(`'${k}'`));
+    const live = liveKeys();
+    const missing = ['grind_mode', 'grind_delay', 'grind_max_games', 'grind_max_day', 'grind_idle_min', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp'].filter(k => !live.includes(k));
     ok('Grind Mode, its delay, Accept Rematch, the streaming notice and page-solution capture reach an open panel from the Settings page', missing.length === 0, missing);
     const cs = contentSource();
     const rm = declsOf(cs, ['REMATCH_SITES', 'rematchOffer', 'rematchTick']);
@@ -1684,7 +1684,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...and Grind Mode stands down for an offered rematch', /if \(config\.accept_rematch && rematchOffer\(\)\) \{ grindSeenFollowUp = false; return; \}[^\n]*\n\s*if \(held\) \{[^}]*\}, GRIND_HELD_MS\);\s*return;\s*\}\s*const btn = grindNewGameButton\(\);/.test(cs)
        && /grindCancel\('the opponent offered a rematch'\);/.test(rm));
     ok('...off by default in the panel and on the Settings page',
-       /\.\.\.Object\.fromEntries\(\[[^\]]*'accept_rematch'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc)
+       settings.settingDefault('accept_rematch') === false
        && /registerFormElement\('accept_rematch', 'Accept Rematch:', 'checkbox', false\)/.test(generalSource())); }
 { const psrc = panelSource(); const csrc = contentSource();
     const c = vm.createContext({Date: {now: () => c.t}}); c.t = 0;
@@ -1748,7 +1748,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('PGN reader: castling written with zeros and "1. ... e5" both load', z === 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 O-O-O' && d === 'e5 Nf3', {z, d}); }
 { const psrc = panelSource(); const csrc = contentSource();
     ok('Bot Move Delay keeps a value of 0 instead of falling back to the default',
-       ['bot_trick_delay'].every(k => new RegExp(k + ": stored\\('" + k + "'\\) \\?\\? ").test(psrc))); }
+       Object.create(settings, {get: {value: () => '0'}}).setting('bot_trick_delay') === 0); }
 { const psrc = panelSource(); const csrc = contentSource();
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const themes = eval(psrc.match(/const BOARD_THEMES = (\[[^\]]*\]);/)[1]);
@@ -2507,19 +2507,16 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     const psrc = panelSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const a = psrc.indexOf('function clamp_compute_time(');
-    const clamp = vm.runInNewContext('(' + psrc.slice(a, psrc.indexOf('\n', a)) + ')');
-    ok('0, nonsense and low values land on the floor; a real value is untouched',
-       clamp(0) === 50 && clamp('x') === 50 && clamp(10) === 50 && clamp(300) === 300);
-    ok('the setting is read clamped, and the field starts at 50',
-       /compute_time: \(computeTime != null\) \? clamp_compute_time\(computeTime\) : 300/.test(psrc)
-       && /id="compute_time_input" type="number" min="50"/.test(html));
+    const read = (v) => Object.create(settings, {get: {value: () => JSON.stringify(v)}}).setting('compute_time');
+    eq('a low value lands on the floor, 0 and nonsense on the default; a real value is untouched, also one stored as text',
+       [10, -9, 0, 'x', null, 400, '400'].map(read), [50, 50, 300, 300, 300, 400, 400]);
+    ok('the field starts at 50 too', /id="compute_time_input" type="number" min="50"/.test(html));
 }
 // ---- OPT-15: a language change reaches an open panel ----
 {
     const psrc = panelSource();
     ok('language is live, and the listener reloads the strings',
-       /const LIVE_CONFIG_KEYS = \[\s*'language',/.test(psrc) && /if \(key === 'language'\) load_language\(value\)\.then\(apply_language\);/.test(psrc));
+       liveKeys().includes('language') && /if \(key === 'language'\) load_language\(value\)\.then\(apply_language\);/.test(psrc));
 }
 // ---- SIMP-PUZZLEDELAY: the two puzzle delays are fixed at 300 ms and no longer settings ----
 {
@@ -2815,8 +2812,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const els = {};
     for (const id of ['qs_playstyle', 'qs_tb_show', 'qs_fourpc_mode', 'qs_lines', 'qs_maia2_oppo']) els[id] = {value: 'old'};
     const c = vm.createContext({HOTKEY_TOGGLES: {}, PANEL_ROOT: {getElementById: id => els[id] || null}, String,
-        config: {playstyle: 'aggressive', fourpc_mode: 'ffa', multiple_lines: 4, maia2_oppo_elo: 1800},
-        tb_show: () => 'engine', apply_search_mode_ui() {}, mark_autoplay_overridden() {}});
+        config: {playstyle: 'aggressive', tablebase_show: 'engine', fourpc_mode: 'ffa', multiple_lines: 4, maia2_oppo_elo: 1800},
+        apply_search_mode_ui() {}, mark_autoplay_overridden() {}});
     vm.runInContext(sync_quick_settings_src, c);
     c.sync_quick_settings();
     const got = ['qs_playstyle', 'qs_tb_show', 'qs_fourpc_mode', 'qs_lines', 'qs_maia2_oppo'].map(id => String(els[id].value));
@@ -3113,7 +3110,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- audit 3.1.329 NATIVE-1 (= CLICK-1 = SYS-2): the HTTP Remote Engine never gets the hour-long rail, and nodes reach it ----
 {
     const psrc = panelSource();
-    const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
+    const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value']) + '\n';
     const nm = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');   // the caps the lines below read
     const c = vm.createContext({});
     vm.runInContext(`var config = {}; const NATIVE_ENGINES = ['sf18-native', 'rodent-native'];
@@ -3157,7 +3154,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const psrc = panelSource();
     const bsrc = workerSource();
     // 1. the budget
-    const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
+    const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value']) + '\n';
     const consts = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');
     const c = vm.createContext({});
     vm.runInContext(`var config = {}; const NATIVE_ENGINES = ['sf18-native'];
@@ -3840,7 +3837,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 ENGINEA-1: depth mode on a native host or the Remote Engine searches to the depth, not the Search Time ----
 {
     const psrc = panelSource();
-    const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
+    const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value']) + '\n';
     const consts = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');
     const c = vm.createContext({});
     vm.runInContext(`var config = {}, tt = false, depth_ceiling = null; const NATIVE_ENGINES = ['sf18-native'], TRAPDOOR_ENGINES = ['trapdoor-native'], CLOUD_ENGINES = ['cloud-chessapi'];
@@ -4000,14 +3997,14 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 OPT-3: Tablebase, Opening Explorer or Play Book Moves turned on in Settings looks up the position on screen ----
 {
     const psrc = panelSource();
-    const keys = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS')) + 4);
+    const keys = liveKeysDecl();
     const wfn = watch_src(psrc) + '\n';
     // the real storage listener, driven with one Settings-page change at a time
     const c = vm.createContext({console: {log() {}, warn() {}}, asked: []});
     vm.runInContext(`var config = {tablebase: false, explorer: false, book_play: false}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
         var last_eval = {fen: 'F'}, tablebase_data = {x: 1}, own_book = {x: 1}, explorer_out_of_book = true, explorer_empty_streak = 3;
         var resync_after_config_change = false, setup_fen = null;
-        const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
+        const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
         function request_tablebase(f) { asked.push('tablebase ' + f); } function request_explorer(f) { asked.push('explorer ' + f); }
         function request_own_book(f) { asked.push('own_book ' + f); } function render_explorer() {}
         function update_tb_show_row() {} function draw_moves() {} function update_best_move() {}
@@ -4711,7 +4708,7 @@ print(json.dumps(r))`;
     try {
         vm.runInContext(`var config = {tablebase: true, variant: 'chess', book_play: true, puzzle_mode: false}, PANEL_BOOTED = true, last_eval = {fen: ''}, ply_facts = [];
             var update_best_move_suffix = () => {}, move_possible_here = () => true;`
-            + declSrc(psrc, 'piece_count') + '\n' + sl('const TABLEBASE_MAX_MEN = 7;', 'function clamp_compute_time(') + sl('function tablebase_pick(fen)', '\n}\n') + '\n}\n'
+            + declSrc(psrc, 'piece_count') + '\n' + sl('const TABLEBASE_MAX_MEN = 7;', '// The solved move for THIS position') + sl('function tablebase_pick(fen)', '\n}\n') + '\n}\n'
             + declSrc(psrc, 'grade_with_tablebase') + '\n' + sl('let own_book = null;', 'function request_own_book(') + sl('function request_own_book(fen)', '\n}\n') + '\n}\n' + `
             var A = '8/8/8/4k3/8/8/4P3/4K3 b - - 0 1', B = '8/8/8/3k4/8/8/4P3/4K3 w - - 1 2';
             var ans = (p) => p.m.tablebaseLookup ? {category: 'win', dtz: 1, moves: [{uci: p.m.tablebaseLookup.fen === A ? 'd5d4' : 'e2e4'}]}
@@ -5325,9 +5322,9 @@ print(json.dumps(r))`;
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
     const csrc = contentSource();
-    const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS')));
+    const live = liveKeys();
     ok('SIMP-VAR: no variance setting is read, registered or shown: not in the panel config, its live keys, the quick row or the settings page',
-       !/MephistoConfig\.get\('(think|move)_variance'\)|stored\('(think|move)_variance'|num\('(think|move)_variance'/.test(psrc) && !/(think|move)_variance/.test(live)
+       !/MephistoConfig\.get\('(think|move)_variance'\)|num\('(think|move)_variance'/.test(psrc) && !/(think|move)_variance/.test(live + Object.keys(settings.SETTINGS))
        && !/qs_move_var/.test(psrc + ph) && !/(think|move)_variance/.test(gh + gj)
        && /<span (?:id="[^"]+" )?data-i18n="panel\.move_time_ms" data-i18n-tip="panel\.tip\.move_time"/.test(ph));
     { const c = vm.createContext({Math: Object.assign(Object.create(Math), {random: () => 0.5}), moveTiming: null, config: {think_time: 1000, move_time: 400}});
@@ -5762,8 +5759,8 @@ print(json.dumps(r))`;
 // ---- audit 3.1.333 POPUP4-1: Python Autoplay Backend changed on Settings reaches an open panel ----
 {
     const psrc = panelSource();
-    const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
-    ok('POPUP4-1 (3.1.333): python_autoplay_backend is a live config key, so a Settings change is pushed to the content script', live.includes("'python_autoplay_backend'")); }
+    const live = liveKeys();
+    ok('POPUP4-1 (3.1.333): python_autoplay_backend is a live config key, so a Settings change is pushed to the content script', live.includes('python_autoplay_backend')); }
 // ---- audit 3.1.333 POPUP2-1: tablebase asks only inside each variant's tables and drops 'unknown' answers ----
 {
     const psrc = panelSource();
@@ -6928,7 +6925,7 @@ print(json.dumps(r))`;
     const quick = declSrc(src, 'wire_tablebase_show');
     // the settings-page path's repaint for the same keys
     const watch = line("if (key === 'tablebase' || key === 'tablebase_show') {");
-    const code = [line('const TB_SHOW_MODES ='), fn('function tb_show() {'), line('function tb_show_tb()'), line('function tb_show_engine('),
+    const code = [line('function tb_show_tb()'), line('function tb_show_engine('),
                   declsOf(src, ['html_of', 'set_html']), fn('function update_evaluation('), line('const readout_text =')].join('\n');
     ok('POPUP1-4 (3.1.337): the select handler, the settings repaint and update_evaluation are found', quick && watch && fn('function update_evaluation('));
     const mk = () => {
@@ -7738,10 +7735,10 @@ const G1 = (() => {
         run(c, `[piece_count(${JSON.stringify(start)}), piece_count('8/8/8/8/8/8/8/K6k w - - 0 1')].join()`) === '32,2');
 }
 
-// ---- G1: strength dials: elo_stops, elo_options, clamp_compute_time ----
+// ---- G1: strength dials: elo_stops, elo_options ----
 {
     const {ok, make, run} = G1;
-    const c = make(['=ONE_PASS_ENGINES', '=NO_ELO_ENGINES', '=ELO_RANGE', '=FULL_STRENGTH_ELO', 'elo_range', 'elo_stops', 'elo_cap', 'elo_options', 'clamp_compute_time'],
+    const c = make(['=ONE_PASS_ENGINES', '=NO_ELO_ENGINES', '=ELO_RANGE', '=FULL_STRENGTH_ELO', 'elo_range', 'elo_stops', 'elo_cap', 'elo_options'],
         `var config = {engine: 'stockfish-18-nnue', elo: 0};`);
     const sf = run(c, `elo_stops('stockfish-18-nnue')`);
     ok('G1: elo_stops starts at Off, walks 50s from the floor, keeps the true max, ends at 3200',
@@ -7754,8 +7751,6 @@ const G1 = (() => {
     const told = (elo) => `{"UCI_LimitStrength":true,"UCI_Elo":${elo}}`, OFF = '{"UCI_LimitStrength":false}';
     eq('G1: a cap is sent rounded and inside the engine\'s own range', [cap('stockfish-18-nnue', 100), cap('stockfish-18-nnue', 1500.6), cap('stockfish-11-hce', 1000), cap('stockfish-11-hce', 2850)], [told(1320), told(1501), told(1350), told(2850)]);
     eq('G1: Off, more than the engine can and what is no number are full strength, which is said too; no setting, nothing said', [cap('stockfish-18-nnue', 0), cap('stockfish-11-hce', 3000), cap('stockfish-18-nnue', 'abc'), cap('maia3', 1500)], [OFF, OFF, OFF, '{}']);
-    ok('G1: clamp_compute_time floors at 50 and reads junk as the floor',
-        run(c, `[clamp_compute_time(0), clamp_compute_time(49), clamp_compute_time('300'), clamp_compute_time('x'), clamp_compute_time(-9)].join()`) === '50,50,300,50,50');
 }
 
 // ---- G1: step_number_input steps by the input's own step inside its own bounds ----
@@ -7915,11 +7910,10 @@ const G1 = (() => {
 // ---- G1: tablebase helpers: tb_show*, tablebase_pick, tablebase_category_for_us, tablebase_label ----
 {
     const {ok, make, run} = G1;
-    const c = make(['=TB_SHOW_MODES', 'tb_show', 'tb_show_tb', 'tb_show_engine', '=TABLEBASE_VARIANTS', 'tablebase_enabled',
+    const c = make(['tb_show_tb', 'tb_show_engine', '=TABLEBASE_VARIANTS', 'tablebase_enabled',
                     'tablebase_pick', '=TB_FLIP', 'tablebase_category_for_us', 'tablebase_label'],
-        `var config = {tablebase: true, variant: 'chess', tablebase_show: 'junk'}; var side = 'white'; var our_side = () => side;
+        `var config = {tablebase: true, variant: 'chess', tablebase_show: 'both'}; var side = 'white'; var our_side = () => side;
          var last_eval = {fen: 'F w'}; var tablebase_data = null;`);
-    ok('G1: tb_show reads an unknown mode as both', run(c, `tb_show()`) === 'both');
     ok('G1: tablebase_pick is null with nothing probed and with the toggle off',
         run(c, `const p0 = String(tablebase_pick('F w')); tablebase_data = {fen: 'F w', category: 'win', moves: [{uci: 'a7a8q'}]}; config.tablebase = false; const p1 = String(tablebase_pick('F w')); config.tablebase = true; p0 + ',' + p1`) === 'null,null');
     ok('G1: tablebase_pick is moves[0] when it is a move', run(c, `tablebase_pick('F w')`) === 'a7a8q');
@@ -8847,11 +8841,11 @@ const G1 = (() => {
     // ---- wiring
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
-    const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
+    const live = liveKeys();
     ok('Suggest a Human Error is OFF by default (page and panel), has its settings row, and applies live to an open panel',
        /registerFormElement\('human_error', '[^']+:', 'checkbox', false\)/.test(gj) && /id="human_error_checkbox"/.test(gh)
        && /data-i18n-help="set\.tip\.human_error"/.test(gh) && /data-i18n="set\.human_error"/.test(gh)
-       && /\.\.\.Object\.fromEntries\(\[[^\]]*'human_error'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc) && /'human_error'/.test(live));
+       && settings.settingDefault('human_error') === false && live.includes('human_error'));
     ok('...its arrow colour is a real family: in the table of the shipped colours',
        /arrow_color_human_error: '#a0522d'/.test(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8')));
     const keys = ['set.human_error', 'set.tip.human_error', 'panel.msg.human_error', 'panel.human_error.inaccuracy', 'panel.human_error.mistake',
@@ -8936,12 +8930,11 @@ const G1 = (() => {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
     const bg = workerSource();
-    const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
+    const live = liveKeys();
     ok('OFF by default (page and panel), replies 0, both rows on the page, both live in an open panel',
        /registerFormElement\('user_arrow_evals', '[^']+:', 'checkbox', false\)/.test(gj) && /registerFormElement\('user_arrow_replies', '[^']+:', 'input', 0\)/.test(gj)
        && /id="user_arrow_evals_checkbox"/.test(gh) && /id="user_arrow_replies_input"/.test(gh)
-       && /\.\.\.Object\.fromEntries\(\[[^\]]*'user_arrow_evals'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc)
-       && /'user_arrow_evals'/.test(live) && /'user_arrow_replies'/.test(live));
+       && settings.settingDefault('user_arrow_evals') === false && live.includes('user_arrow_evals') && live.includes('user_arrow_replies'));
     ok('...its own engine client (<tab>:ua, never the main search) is freed with the tab and with the panel',
        /ua_id = popup\.ENGINE_CLIENT \+ ':ua'/.test(psrc) && /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /try \{ close_user_arrows\(\); \}/.test(psrc)
        && /ua_dispose\(\);\s*user_arrows = \[\];/.test(declSrc(psrc, 'close_user_arrows')));
@@ -8966,7 +8959,7 @@ const G1 = (() => {
 {
     const psrc = panelSource();
     const fnOf = (name) => declSrc(psrc, name) + '\n';
-    const fn = ['pawns_text', 'arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label'].map(fnOf).join('');
+    const fn = ['pawns_text', 'arrow_pov_sign', 'arrow_pov', 'arrow_label'].map(fnOf).join('');
     const c = vm.createContext({});
     vm.runInContext(`var config = {arrow_labels: true, arrow_eval_side: 'white'}, turn = 'w', side = 'white'; function our_side() { return side; }` + fn, c);
     const lbl = (t, line) => vm.runInContext(`turn = ${JSON.stringify(t)}; arrow_label(${JSON.stringify(line)})`, c);
@@ -8989,17 +8982,17 @@ const G1 = (() => {
        g[0] === '-0.35' && g[1] === '-0.35' && g[2] === '+0.35' && g[5] === '#2', g);
     ok('...Side to move: + is good for whoever plays the arrow (Black to move: White +0.35 reads -0.35, a White mate reads #-4)',
        g[3] === '-0.35' && g[4] === '+0.35' && g[6] === '#-4', g);
-    ok('...an unknown or missing value is White, the panel convention',
-       vm.runInContext(`[arrow_eval_side_of('mine'), arrow_eval_side_of('mover'), arrow_eval_side_of('x'), arrow_eval_side_of(null)].join()`, c) === 'mine,mover,white,white');
+    eq('...an unknown or missing value is White, the panel convention',
+       ['"mine"', '"mover"', '"x"', null].map(v => Object.create(settings, {get: {value: () => v}}).setting('arrow_eval_side')), ['mine', 'mover', 'white', 'white']);
     ok('...the drawn arrows go through the same switch: {cp}/{mate} flipped, White kept',
        vm.runInContext(`config.arrow_eval_side = 'mover'; JSON.stringify([arrow_pov({cp: 40}, 'b'), arrow_pov({mate: 3}, 'b'), arrow_pov({cp: 40}, 'w')])`, c) === '[{"cp":-40},{"mate":-3},{"cp":40}]');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
-    const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
+    const live = liveKeys();
     ok('...wired: White by default (page and panel), its select with the three values, live in an open panel, and the drawn-arrow label uses it',
        /registerFormElement\('arrow_eval_side', '[^']+:', 'select', 'white'\)/.test(gj)
        && /<select id="arrow_eval_side_select">[\s\S]*?value="white"[\s\S]*?value="mine"[\s\S]*?value="mover"[\s\S]*?<\/select>/.test(gh)
-       && /arrow_eval_side: arrow_eval_side_of\(stored\('arrow_eval_side'\)\),/.test(psrc) && /'arrow_eval_side'/.test(live)
+       && settings.SETTINGS.arrow_eval_side.join() === 'white,mine,mover' && live.includes('arrow_eval_side')
        && /label = ua_label\(arrow_pov\(hit\.white, fen\.split\(' '\)\[1\]\)\)/.test(psrc));
     const keys = ['set.arrow_eval_side', 'set.tip.arrow_eval_side', 'set.arrow_eval_side.white', 'set.arrow_eval_side.mine', 'set.arrow_eval_side.mover'];
     const dir = ROOT + '/src/i18n/locales/', files = fs.readdirSync(dir);
@@ -9361,9 +9354,8 @@ const G1 = (() => {
 // ---- LIMIT-ZERO: the panel's config read keeps a stored 0 (`|| 61` turned it into No Limit before analysis_limit_value saw it) ----
 {
     const src = panelSource();
-    const line = (src.match(/^\s*analysis_limit: .*$/m) || [''])[0].trim();
-    ok('LIMIT-ZERO: the panel keeps a stored 0; only a value that is not there gets the default', line === "analysis_limit: stored('analysis_limit'),"
-       && /config\.analysis_limit != null\) return config\.analysis_limit;/.test(declSrc(src, 'analysis_limit_position')), line);
+    ok('LIMIT-ZERO: the panel keeps a stored 0; only a value that is not there gets the default',
+       ['0', null].map(v => Object.create(settings, {get: {value: () => v}}).setting('analysis_limit')).join('|') === '0|' && /config\.analysis_limit != null\) return config\.analysis_limit;/.test(declSrc(src, 'analysis_limit_position')));
 }
 // ---- ONELINE-FIT: a button row's label gives way instead of pushing the button out of the column ----
 {
@@ -9738,14 +9730,8 @@ const G1 = (() => {
 {
     const psrc = panelSource();
     try {
-        const ip = declSrc(psrc, 'read_config');
-        // the real default-backed block of the config literal, run on a stubbed store (`stored` is read_config's own reader)
-        const from = ip.indexOf('...Object.fromEntries(Object.entries({');
-        const block = ip.slice(from, ip.indexOf('\n        })),', from) + '\n        })),'.length);
-        const read = (stored) => {
-            const c = vm.createContext({JSON, Number, Object, STORE: stored});
-            return vm.runInContext(`var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null}; var stored = (k) => JSON.parse(MephistoConfig.get(k)); ({${block}})`, c);
-        };
+        const config_of = new Function('MephistoConfig', declsOf(psrc, ['DEFAULT_ENGINE', 'read_arrow_opacity', 'read_config']) + '; return read_config();');
+        const read = (stored) => config_of(Object.create(settings, {get: {value: k => stored[k] ?? null}}));
         let cfg = read({pieces: '1', board: 'true', language: '5', multiple_lines: '"oops"', variant: '{}'});
         ok('POPUP1-RARE-6: a numeric "pieces" from an import falls back to the default set',
            cfg.pieces === 'wikipedia.svg' && typeof cfg.pieces.split === 'function', cfg.pieces);
@@ -9755,7 +9741,7 @@ const G1 = (() => {
         ok('POPUP1-RARE-6: ...a right-typed value is kept, and a numeric string counts as its number',
            cfg.pieces === 'neo.png' && cfg.language === 'de' && cfg.multiple_lines === 3 && cfg.bot_trick_pgn === '', cfg);
         ok('POPUP1-RARE-6: ...a non-string stored engine falls back to the default engine',
-           /if \(typeof storedEngine !== 'string' \|\| REMOVED_ENGINES\.includes\(storedEngine\)\) storedEngine = null;/.test(ip)
+           read({engine: '5'}).engine === 'stockfish-19-nnue' && read({engine: '"maia3"'}).engine === 'maia3'
            && /config = read_config\(\);/.test(declSrc(psrc, 'initPanel')));
     } catch (e) { fails++; console.log('FAIL POPUP1-RARE-6 threw: ' + (e && e.stack || e)); }
 }
@@ -10333,7 +10319,7 @@ const G1 = (() => {
             last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w', line_color: () => '#fff', san_preview: (f, pv) => pv.join(' '), esc_html: String,
             our_side: () => 'white', is_one_pass: () => false});
         vm.runInContext(`function i18n(k, d, v) { return d.replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
-            ${['html_of', 'set_html', 'set_text', 'mate_text', 'pawns_text', 'line_score_text', 'render_alt_lines', 'on_engine_evaluation', 'arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'ua_label']
+            ${['html_of', 'set_html', 'set_text', 'mate_text', 'pawns_text', 'line_score_text', 'render_alt_lines', 'on_engine_evaluation', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'ua_label']
                 .map(n => declSrc(psrc, n)).join('\n')}`, c);
         const row = (score) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, score}]}); return shown[0] && shown[0](); };
         const alt = (score) => { c.config.multiple_lines = 2; c.last_eval = {fen: 'F', lines: [{pv: ['e2e4'], score}]}; c.render_alt_lines(); c.config.multiple_lines = 1;
@@ -10945,7 +10931,7 @@ const G1 = (() => {
        r.back && r.back[0] === true && r.back[1].join() === [A, B].join(), r);
     // Settings path: Puzzle Mode switched on drops the last answer (and its error), so the box empties
     const psrc = s;
-    const keys = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS')) + 4);
+    const keys = liveKeysDecl();
     const d = vm.createContext({console: {log() {}, warn() {}}});
     let st = null;
     try {
@@ -10953,7 +10939,7 @@ const G1 = (() => {
             var last_eval = {fen: 'F'}, own_book = null, explorer_out_of_book = false, explorer_empty_streak = 0, tablebase_data = null;
             var explorer_data = {fen: 'E', moves: [{san: 'e4'}]}, explorer_error = 'HTTP 500', explorer_error_kind = 'http';
             var resync_after_config_change = false, setup_fen = null, last_eval_string = null;
-            const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
+            const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
             function request_tablebase() {} function request_explorer() {} function request_own_book() {} function render_explorer() {}
             function update_tb_show_row() {} function draw_moves() {} function update_best_move() {} function update_evaluation() {}
             function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() {}
@@ -10996,13 +10982,13 @@ const G1 = (() => {
     ok('POPUP2-VIS-6 (3.1.343): the panel move strip follows the setting too', strip('uci') === 'Start 1.e2e4 e7e5 2.g1f3' && strip('san') === 'Start 1.e4 e5 2.Nf3',
        [strip('uci'), strip('san')]);
     // a notation change from Settings redraws both at once
-    const keys = s.slice(s.indexOf('const LIVE_CONFIG_KEYS'), s.indexOf('\n];\n', s.indexOf('const LIVE_CONFIG_KEYS')) + 4);
+    const keys = liveKeysDecl();
     const d = vm.createContext({console: {log() {}, warn() {}}, drawn: []});
     let got;
     try {
         vm.runInContext(`var config = {move_notation: 'san'}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
             var last_eval = {fen: 'F'}, resync_after_config_change = false, setup_fen = null, last_eval_string = null;
-            const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
+            const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
             function render_explorer() { drawn.push('book'); } function render_panel_line() { drawn.push('strip'); }
             function draw_moves() {} function update_best_move() {} function update_evaluation() {}
             function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() {}
@@ -12403,7 +12389,7 @@ const G1 = (() => {
     const s = panelSource();
     const c = vm.createContext({});
     vm.runInContext(`var config = {arrow_labels: true, arrow_rank: false}, turn = 'w';
-        ${['arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'contrast_hex', 'arrow_badge_ink', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}`, c);
+        ${['arrow_pov_sign', 'arrow_pov', 'arrow_label', 'contrast_hex', 'arrow_badge_ink', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}`, c);
     const lab = (p) => vm.runInContext(`arrow_label({maiaprob: ${p}})`, c);
     ok('POPUP5-VIS-11: 0.3% reads "<1%", not "0%"', lab(30) === '<1%', lab(30));
     ok('POPUP5-VIS-11: ...0.5% and up still round to whole percents', lab(50) === '1%' && lab(4440) === '44%', [lab(50), lab(4440)]);
@@ -13470,7 +13456,7 @@ const G1 = (() => {
 // ---- audit 3.1.347 BUG-09: a display setting changed in Settings repaints a panel whose search has ended ----
 {
     const psrc = panelSource();
-    const live = (() => { const a = psrc.indexOf('const LIVE_CONFIG_KEYS'); return psrc.slice(a, psrc.indexOf('\n];\n', a) + 4); })();
+    const live = liveKeysDecl();
     // changes: a list of storage events; the paint runs when the timers are fired after all of them
     const run = (events, setup = '') => {
         const timers = [], log = [], row = {text: 'Score: 0.31', set innerHTML(t) { this.text = t; }};
@@ -13478,10 +13464,10 @@ const G1 = (() => {
         const spies = ['redraw_after_flip', 'render_alt_lines', 'update_best_move_suffix', 'render_move_reason', 'draw_moves', 'update_evaluation', 'abandon_search', 'request_fen', 'on_new_pos', 'search_same_position',
             'search_again_at_new_width', 'request_automove', 'autoplay_best_move', 'push_config', 'ensure_classifier', 'redraw_user_arrows', 'send_to_active_tab', 'render_explorer', 'render_panel_line', 'sync_quick_settings', 'keep_alive', 'keep_alive_wanted', 'request_threat_human', 'second_opinion_rating_changed'];
         vm.runInContext(`var config = {computer_evaluation: true, autoplay: true}, PANEL_BOOTED = true, config_watch_on = false, listener = null, resync_after_config_change = false, setup_fen = null;
-            var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, last_eval_string = 'S', fourpc = false, fourpc_board_shown = () => fourpc, arrow_eval_side_of = (x) => x, ours = true, our_turn_now = () => ours;
+            var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, last_eval_string = 'S', fourpc = false, fourpc_board_shown = () => fourpc, ours = true, our_turn_now = () => ours;
             var chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}}, PANEL_ROOT = {getElementById: (id) => (id === 'evaluation' ? row : null)};
             ${spies.map(n => `function ${n}(...a) { log.push([${JSON.stringify(n)}, ...a].join(' ')); }`).join('\n')}
-            const ARROW_COLOR_KEYS = Array.from({length: 15}, (_, i) => 'arrow_color_' + i);\n${live}
+            ${live}
             ${watch_src(psrc)}
             ${declsOf(psrc, ['html_of', 'set_html', 'DISPLAY_REPAINT_MS', 'display_repaint_timer', 'schedule_display_repaint', 'repaint_display'])}
             watch_config_changes();`, c);
@@ -13519,12 +13505,12 @@ const G1 = (() => {
 // ---- a Settings-page strength change reaches the running engine: stop, set the option, ask for the position ----
 {
     const psrc = panelSource();
-    const keys = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS')) + 4);
+    const keys = liveKeysDecl();
     const run = (engine, key, value) => {
         const c = vm.createContext({console: {log() {}, warn() {}}, log: []});
         vm.runInContext(`var config = {engine: ${JSON.stringify(engine)}, elo: 0, maia3_elo: 1500}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
             var last_eval = {fen: 'F'}, resync_after_config_change = false, setup_fen = null, search_maia2_elos_set = 'x';
-            const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
+            const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
             const NO_ELO_ENGINES = ['maia3', 'maia2']; const ELO_RANGE = {}; const RODENT_ENGINES = [];
             const PANEL_ROOT = {getElementById: () => null};
             function is_remote() { return /native$/.test(config.engine); } function sync_elo_slider() {} function note_remote_elo() {}

@@ -1,12 +1,13 @@
 // Logic checks: what the panel's controls and incoming messages actually do. The real functions run against a
 // fake panel built from the real popup.html, and each check reads what was stored, pushed or sent to the engine.
 // Run alone with: node test/logic/panel-wiring.test.js
-const {fs, vm, ROOT, ok, MephistoControls, eq, declSrc, source, panelSource, fakeChrome} = require('./harness');
+const {fs, vm, ROOT, ok, MephistoControls, eq, declSrc, source, panelSource, fakeChrome, settings, liveKeys} = require('./harness');
 const {fakeWorld, sections} = require('../fake-world'), {fakePage} = require('../fake-page');
 const src = panelSource(), html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
 const page = vm.createContext({location: {protocol: 'https:'}, navigator: {}, console, chrome: fakeChrome({})}); page.self = page;
-for (const f of ['src/scripts/config-store.js', 'src/i18n/i18n.js']) vm.runInContext(source(f), page);
-const {engineDefaults} = page.MephistoConfig, {MephistoI18n} = page;   // the real ones
+vm.runInContext(source('src/i18n/i18n.js'), page);
+const {engineDefaults} = settings, {MephistoI18n} = page;   // the real ones
+const over = (own) => Object.create(settings, Object.getOwnPropertyDescriptors(own));   // the real settings store, with parts of its own
 const {world, decls, typos} = fakeWorld(src), {part, stuck} = sections();
 
 // ---- the fake panel: popup.html as a fake page, which writes down where the focus goes ----
@@ -18,19 +19,19 @@ function fake_root(log) {
 
 const WIRES = [...declSrc(src, 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]);
 const REAL = ['init_quick_settings', ...WIRES, 'on_toggle_changed', 'save_setting', 'change_setting', 'push_config_and_resync', 'HOTKEY_TOGGLES', 'SEARCH_BOUNDS', 'move_owners_off', 'apply_search_mode_ui', 'is_one_pass', 'show_limit_row', 'paint_limit_label', 'analysis_limit_position', 'analysis_limit_value', 'ANALYSIS_LIMIT_MAX',
-    'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'NO_ELO_ENGINES', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'TB_SHOW_MODES', 'PLAYSTYLE_STYLES', 'step_number_input', 'show_selected_name',
+    'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'NO_ELO_ENGINES', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'step_number_input', 'show_selected_name',
     'wire_opacity_slider', 'set_maia2_oppo', 'show_maia2_oppo_source', 'sync_elo_slider', 'paint_elo_slider', 'elo_range', 'elo_stops', 'elo_cap', 'ELO_RANGE', 'FULL_STRENGTH_ELO', 'bot_select_title', 'update_tb_show_row',
-    'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'UNSET_LIVE_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'clamp_compute_time', 'read_config', 'DEFAULT_ENGINE', 'ANALYSIS_LIMIT_MODES', 'RODENT_ENGINES'];
+    'on_config_storage_changed', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'UNSET_LIVE_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'read_config', 'DEFAULT_ENGINE', 'RODENT_ENGINES'];
 const CONFIG = {engine: 'stockfish-19-nnue', variant: 'chess', search_mode: 'time', analysis_limit_mode: 'time', analysis_limit: null, compute_time: 300, compute_depth: 15, autoplay: false, help_mode: false, manual_mode: false, simon_says_mode: false, threads: 2, memory: 64,
     multiple_lines: 1, move_time: 200, elo: 0, maia3_elo: 1500, maia2_oppo_elo: 1600, playstyle: 'balanced', fourpc_mode: 'ffa', tablebase_show: 'both', tablebase: true, bot_trick_game: ''};
 function panel(config = {}, more = {}) {
     const log = [], root = fake_root(log), store = {...more.store}, width = {now: 1}, timers = new Map(); let timer = 0;
     const st = {log, config: {...CONFIG, ...config}, PANEL_ROOT: root, navigator: {hardwareConcurrency: 6}, IS_CONTENT_SCRIPT: true, last_eval: {fen: 'P w'}, last_eval_string: 'LINE', setup_fen: null, search_active: false,
         remote_elo_refused: false, maia2_oppo_from_page: false, maia2_oppo_misses: 0, search_maia2_elos_set: 'x', explorer_data: 'old', explorer_error: 'old', explorer_error_kind: 'old', explorer_out_of_book: true, explorer_empty_streak: 3,
-        own_book: 'old', tablebase_data: 'old', i18n: (k, d) => d, self: {MephistoPanel: {flipTurn: () => log.push('flipTurn')}}, setTimeout: f => { timers.set(++timer, f); return timer; }, clearTimeout: i => timers.delete(i), PANEL_BOOTED: true, read_arrow_opacity: () => 80, arrow_eval_side_of: v => v,
-        resync_after_config_change: false, on_settled_change: (el, f) => el.addEventListener('change', f), our_side: () => 'white', is_remote: () => !!more.remote, effective_multipv: () => width.now, tb_show: () => st.config.tablebase_show,
+        own_book: 'old', tablebase_data: 'old', i18n: (k, d) => d, self: {MephistoPanel: {flipTurn: () => log.push('flipTurn')}}, setTimeout: f => { timers.set(++timer, f); return timer; }, clearTimeout: i => timers.delete(i), PANEL_BOOTED: true, read_arrow_opacity: () => 80,
+        resync_after_config_change: false, on_settled_change: (el, f) => el.addEventListener('change', f), our_side: () => 'white', is_remote: () => !!more.remote, effective_multipv: () => width.now,
         read_panel_style: () => more.style === undefined ? {opacity: 80, dock: 'left'} : more.style, keep_alive_wanted: () => false, request_remote_configure: (o) => { log.push('configure ' + JSON.stringify(o)); return Promise.resolve(); },
-        MephistoControls, MephistoI18n, MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, engineDefaults, ARROW_COLORS: page.MephistoConfig.ARROW_COLORS, liveEngine: e => e, theme: () => 'light', ARROW_PALETTES: ['default', 'colorblind', 'custom'], applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
+        MephistoControls, MephistoI18n, MephistoConfig: over({get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, theme: () => 'light', applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')}),
         // the page and the reload read the settings at this moment: a value written after them is lost
         push_config: () => { log.push('push'); P.pushed = {...st.config}; }, panel_reload: () => { log.push('reload'); P.reloaded = {...store}; }, stop_current_engine: () => { log.push('stop_current_engine'); P.stopped = {...store}; }, ...more.state};
     const P = {log, root, store, st, width, el: id => root.byId[id], fns: world(REAL, st), pushed: null, reloaded: null,
@@ -167,7 +168,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const L = panel({premove_plies: 2, grind_max_games: 0, forced_lines: 0, pv_walk_limit: 5, playstyle: 'quiet', rodent_personality: 'X'});
     L.live({premove_plies: 99, grind_max_games: -4, forced_lines: 12, compute_time: 3, pv_walk_limit: 0, playstyle: 'bogus', rodent_personality: ''});
     eq('LIVE: a value past its limits is held to them, and an unknown one is the default', ['premove_plies', 'grind_max_games', 'forced_lines', 'compute_time', 'pv_walk_limit', 'playstyle', 'rodent_personality'].map(k => L.st.config[k]), [5, 0, 5, 50, 5, 'balanced', '---']);
-    const known = L.fns.read_config(), live_keys = new Function('MephistoConfig', declSrc(src, 'ARROW_COLOR_KEYS') + declSrc(src, 'LIVE_CONFIG_KEYS') + '; return LIVE_CONFIG_KEYS')(page.MephistoConfig);
+    const known = L.fns.read_config(), live_keys = liveKeys();
     eq('LIVE: every live setting is one that is read at boot (the hotkeys are read at each key press)', live_keys.filter(k => !(k in known)), ['hotkeys']);
 }
 // ---- the turn switch, the bot row, Detect ----
@@ -231,10 +232,10 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     eq('WIRE-STYLE: opacity and dock open on the panel\'s own style and are sent on change', [op, drag, sent, P.log], [['80', '80', 'left'], ['55', 0], ['send_panel_style {"opacity":55}'], ['send_panel_style {"dock":"right"}']]);
     const hid = p => [shows(p, 'qs_opacity_row'), shows(p, 'qs_dock_row')];
     eq('WIRE-STYLE: both rows are for the in-page panel only; no dock is free', [hid(P), hid(panel({}, {state: {IS_CONTENT_SCRIPT: false}})), panel({}, {style: {}}).el('qs_dock').value, panel({}, {style: {}}).el('qs_opacity').value], [[true, true], [false, false], 'free', '100']);
-    const T = panel({tablebase_show: 'engine'}), was = [T.el('qs_tb_show').value, shows(T, 'qs_tb_show_row'), shows(panel({tablebase: false}), 'qs_tb_show_row')]; T.set('qs_tb_show', 'tablebase'); const did = [T.st.config.tablebase_show, T.stored('tablebase_show'), T.pushed.tablebase_show, T.did(/^(draw_moves|update_evaluation)/)]; T.set('qs_tb_show', 'junk');
-    eq('WIRE-TB: the tablebase display opens on its value, is stored, pushed and repainted, and junk is both', [was, did, T.st.config.tablebase_show], [['engine', true, false], ['tablebase', 'tablebase', 'tablebase', ['draw_moves', 'update_evaluation LINE']], 'both']);
+    const T = panel({tablebase_show: 'engine'}), was = [T.el('qs_tb_show').value, shows(T, 'qs_tb_show_row'), shows(panel({tablebase: false}), 'qs_tb_show_row')]; T.set('qs_tb_show', 'tablebase'); const did = [T.st.config.tablebase_show, T.stored('tablebase_show'), T.pushed.tablebase_show, T.did(/^(draw_moves|update_evaluation)/)];
+    eq('WIRE-TB: the tablebase display opens on its value, is stored, pushed and repainted', [was, did], [['engine', true, false], ['tablebase', 'tablebase', 'tablebase', ['draw_moves', 'update_evaluation LINE']]]);
     const S = panel({playstyle: 'quiet'}), style = v => { S.set('qs_playstyle', v); return [S.st.config.playstyle, S.stored('playstyle'), S.pushed.playstyle, S.did(/^search_again/).length]; }, first = [S.el('qs_playstyle').value, panel({playstyle: ''}).el('qs_playstyle').value, panel().did(/^update_playstyle_row/).length];
-    eq('WIRE-STYLE: the playstyle opens on its value, is stored and pushed, and junk is balanced', [first, style('fighter'), style('junk')], [['quiet', 'balanced', 1], ['fighter', 'fighter', 'fighter', 0], ['balanced', 'balanced', 'balanced', 0]]);
+    eq('WIRE-STYLE: the playstyle opens on its value, is stored and pushed', [first, style('fighter')], [['quiet', 'balanced', 1], ['fighter', 'fighter', 'fighter', 0]]);
     const wide = panel(); wide.st.effective_multipv = () => (wide.st.config.playstyle === 'balanced' ? 1 : 2); wide.set('qs_playstyle', 'quiet');
     ok('WIRE-STYLE: a style that needs a second line searches again', wide.did(/^search_again/).length === 1, wide.log);
     const Q = panel({engine: 'tetrarch-native'}), m0 = [Q.el('qs_fourpc_mode').value, panel({fourpc_mode: ''}).el('qs_fourpc_mode').value]; Q.set('qs_fourpc_mode', 'teams');
@@ -721,16 +722,20 @@ part('BOOT', async () => {
 });
 {
     // the real store over `stored`
-    const read = (stored = {}) => world(['read_config', 'DEFAULT_ENGINE', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time', 'read_arrow_opacity', 'arrow_eval_side_of'],
-        {log: [], MephistoConfig: Object.create(page.MephistoConfig, {get: {value: k => stored[k] ?? null}})}).read_config();
+    const read = (stored = {}) => world(['read_config', 'DEFAULT_ENGINE', 'read_arrow_opacity'], {log: [], MephistoConfig: over({get: k => stored[k] ?? null})}).read_config();
     // Every setting of the panel: what a new install gets, and a stored value of its own for each. A setting that
-    // read_config does not name comes out as undefined and does nothing. "empty" changes only when a default does.
+    // the table does not name comes out as undefined and does nothing. "empty" changes only when a default does.
     const want = JSON.parse(source('test/fixtures/panel-config.json')), keys = o => Object.keys(o).sort();
     const got = {empty: read(), full: read(Object.fromEntries(Object.entries(want.full).map(([k, v]) => [k, JSON.stringify(v)])))};
     const off = which => [...new Set([...keys(want[which]), ...keys(got[which])])].filter(k => JSON.stringify(got[which][k]) !== JSON.stringify(want[which][k])).map(k => [k, got[which][k], want[which][k]]);
     eq('CONFIG: every setting has its default on a new install, and a stored value of its own is read', [off('empty'), off('full'), keys(want.full).filter(k => JSON.stringify(want.full[k]) === JSON.stringify(want.empty[k]))], [[], [], []]);
     const key = 'arrow_color_line1', col = v => read(v === undefined ? {} : {[key]: v})[key];
     eq('CONFIG: an arrow colour is read; a missing or damaged one is the default', [col('"#112233"'), col(), col('{bad')], ['#112233', '', '']);
+    // a choice the table does not know would be read as the default: the pick would not hold
+    const pages = html + source('src/options/pages/settings/general/general.html') + source('src/options/pages/settings/appearance/appearance.html'), lists = {};
+    for (const [k, rule] of Object.entries(settings.SETTINGS)) if (Array.isArray(rule) && typeof rule[0] === 'string')
+        lists[k] = [...pages.matchAll(new RegExp(`<select id="(?:qs_${k.replace('tablebase_show', 'tb_show')}|${k}_select)"[^]*?</select>`, 'g'))].map(m => [...m[0].matchAll(/<option [^>]*?value="([^"]*)"/g)].map(o => o[1]).sort().join());
+    eq('CONFIG: a menu offers what the settings table lists for it, no more and no less', Object.entries(lists).filter(([k, l]) => !l.length || l.some(o => o !== [...settings.SETTINGS[k]].sort().join())).map(([k, l]) => [k, l, settings.SETTINGS[k]]), []);
     const eng = v => read({engine: v}).engine; eq('CONFIG: an engine that is gone, or not a name at all, is the default one', [eng('"maia3"'), eng('"lc0"'), eng('5'), read().engine], ['maia3', 'stockfish-19-nnue', 'stockfish-19-nnue', 'stockfish-19-nnue']);
     const pick = (k, vals) => vals.map(v => read(v === undefined ? {} : {[k]: v})[k]);
     eq('CONFIG: a named choice is kept; unset, unknown, empty or damaged is its default', [pick('arrow_palette', ['"colorblind"', undefined, '"neon"', '', '{bad']), pick('playstyle', ['"quiet"', '"bogus"', '7']), pick('analysis_limit_mode', ['"nodes"', '"bogus"', 'null'])],
