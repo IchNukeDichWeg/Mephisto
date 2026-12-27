@@ -4741,8 +4741,8 @@ print(json.dumps(r))`;
                 panel_line_reset = () => {}, abandon_search = () => {}, on_new_pos = () => {}, is_legal_position = () => true,
                 resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '',
                 render_unsure = (read) => { chips = read.low; };
-            function snap_line_clear() {}
-            ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'snap_position'].map(fn).join('') + fn('hold_read') + fn('snap_seeded') + fn('hold_position') + fn('orient_held_board'), c);
+            function snap_seeded() {}
+            ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'snap_position'].map(fn).join('') + fn('hold_read') + fn('hold_position') + fn('orient_held_board'), c);
         const image = vm.runInContext(`rotate_fen_180(${JSON.stringify(real + ' w - - 0 1')}).split(' ')[0]`, c);
         c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
             sendMessage: async () => ({placement: image, upsideDown: true, unresolved: [],
@@ -4766,7 +4766,7 @@ print(json.dumps(r))`;
             document: {createTextNode: t => ({textContent: t}), createElement: tag => ({tag, dataset: {}, classList: {add() {}}, addEventListener(t, f) { this.click = f; }})},
             PANEL_ROOT: {getElementById: id => ({setup_fen_msg: line, 'setup-fen-row': row, setup_fen_input: box})[id] ?? null}, board: {orientation: side => { st.side = side; }},
             resolve_click_tab: async () => 1, chrome: {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async () => ({low: [], unresolved: [], box: 'BOX', ...answer})}}, ...state};
-        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'illegal_read_text', 'hold_read', 'snap_seeded', 'hold_position', 'orient_held_board', 'fen_cells', 'cells_placement', 'cell_of', 'apply_page_rights', 'apply_castling_rights', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
+        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'illegal_read_text', 'hold_read', 'hold_position', 'orient_held_board', 'fen_cells', 'cells_placement', 'cell_of', 'apply_page_rights', 'apply_castling_rights', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
             'rotate_fen_180', 'rotate_square_180', 'FIX_GLYPHS', 'fix_piece_name', 'VISION_RULE_TEXT', 'vision_rule_text'], st).snap_position({x: 0});
         const said = st.log.filter(l => /^on_new_pos/.test(l)).map(l => l.split(' ').slice(1, 3).join(' '));
         return {st, box, line, said, chips: () => line.kids.filter(k => k.tag).map(k => k.textContent), text: () => line.textContent, tap: at => line.kids.find(k => k.click && k.textContent.startsWith(at)).click()};
@@ -5336,7 +5336,7 @@ print(json.dumps(r))`;
             + ['fen_cells', 'cells_placement', 'follow_infer_two', 'ply_before', 'follow_explain', 'snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start', 'forget_opponent_pace', 'forget_book', 'hold_position'].map(fn).join('\n') + '\n' + psrc.slice(a, b), c);
     } catch (e) { err = e.message; }
     const run = async (code) => { if (err) return err; try { return await vm.runInContext(code, c); } catch (e) { return 'threw: ' + e.message; } };
-    const arm = `setup_fen = ${JSON.stringify(held)}; snap_crop = {x: 1}; snap_follow_timer = 7; shown = []; msg = ''; snap_unexplained = 3;`;
+    const arm = `setup_fen = ${JSON.stringify(held)}; snap_crop = {x: 1}; snap_follow_timer = 7; shown = []; msg = ''; follow_state.unexplained = 3;`;
     // Re-detect lands while the read is in flight: the read that comes back must not re-seed the held position
     let got = await run(`(async () => { ${arm} during = () => { setup_fen = null; snap_crop = null; snap_follow_stop(); };
         await snap_follow_tick(); return [setup_fen, shown.length, msg]; })()`);
@@ -5346,27 +5346,27 @@ print(json.dumps(r))`;
         await snap_follow_tick(); return [setup_fen === ${JSON.stringify(held)}, shown.length]; })()`);
     ok('POPUP2-2: ...nor one in flight when Stop following is pressed', Array.isArray(got) && got[0] === true && got[1] === 0, got);
     got = await run(`(async () => { ${arm} during = () => {}; await snap_follow_tick(); const live = shown.length;
-        snap_unexplained = 2; snap_follow_stop(); const afterStop = snap_unexplained;
-        snap_unexplained = 2; snap_follow_timer = null; snap_crop = {x: 1}; snap_follow_start(); return [live, afterStop, snap_unexplained]; })()`);
-    ok('POPUP2-2: a live follow still re-seeds on the 4th unexplained read, and stop and start reset the count',
-       Array.isArray(got) && got.join() === '1,0,0', got);
+        follow_state.unexplained = 2; follow_state.own = 'A'; follow_state.misread = {read: 'R', held: 'H'}; follow_state.seen.set('x', {}); snap_follow_stop(); snap_crop = {x: 1}; snap_follow_start();
+        const {own, misread, ...rest} = follow_state; return [live, own, misread.read, JSON.stringify([rest, rest.seen.size]) === JSON.stringify([(({own, misread, ...r}) => r)(new_follow_state()), 0])]; })()`);
+    ok('POPUP2-2: a live follow still re-seeds on the 4th unexplained read, and a new start keeps no count and no move of the last one',
+       Array.isArray(got) && got.join() === '1,A,R,true', got);
     // a read that THROWS (the worker restarting): following goes on, and stops only after a run of them
-    got = await run(`(async () => { ${arm} snap_fails = 0; chrome.runtime.sendMessage = async () => { throw new Error('message port closed'); };
+    got = await run(`(async () => { ${arm} follow_state.fails = 0; chrome.runtime.sendMessage = async () => { throw new Error('message port closed'); };
         const seen = [];
         for (let i = 0; i < 5; i++) { await snap_follow_tick(); seen.push(snap_following() ? 1 : 0); }
         return [seen.join(''), msg]; })()`);
     ok('FOLLOW-FAILS-1: one failed read (a worker restart) no longer ends Follow Screen; five in a row do',
        Array.isArray(got) && got[0] === '11110' && got[1] === 'MPH-V03', got);
     // the worker answers most failures (a model that does not load, a capture that is refused) instead of throwing
-    const answers = (error) => run(`(async () => { ${arm} snap_fails = 0; chrome.runtime.sendMessage = async () => ({error: ${JSON.stringify(error)}});
+    const answers = (error) => run(`(async () => { ${arm} follow_state.fails = 0; chrome.runtime.sendMessage = async () => ({error: ${JSON.stringify(error)}});
         let n = 0; while (n < 200 && snap_following()) { await snap_follow_tick(); n++; }
         return [n, snap_following(), msg]; })()`);
     ok('FOLLOW-FAILS-1: a reader that keeps answering with an error ends following after 20 reads (~10 s), and says so',
        (got = await answers('model failed to load')).join() === '20,false,MPH-V03', got);
     ok('FOLLOW-FAILS-1: ...another tab in front, or the limit on captures, never does',
        (got = [await answers('tab is not visible'), await answers('Error: This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.')]).join() === '200,true,,200,true,', got);
-    got = await run(`(async () => { snap_fails = 3; snap_follow_stop(); const a = snap_fails; snap_fails = 3; snap_follow_timer = null; snap_crop = {x: 1}; snap_follow_start(); return [a, snap_fails]; })()`);
-    ok('FOLLOW-FAILS-1: stop and start reset the failed-read count', Array.isArray(got) && got.join() === '0,0', got);
+    got = await run(`(async () => { follow_state.fails = 3; snap_follow_stop(); snap_crop = {x: 1}; snap_follow_start(); return follow_state.fails; })()`);
+    ok('FOLLOW-FAILS-1: a new start resets the failed-read count', got === 0, got);
 })().catch(e => { fails++; console.log('FAIL POPUP2-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 POPUP2-3: under a real win, a reply the 50-move rule saves (blessed-loss) is not a winning move ----
 {
@@ -7042,8 +7042,8 @@ print(json.dumps(r))`;
                 request_clear_hint = () => {}, push_config = () => {}, request_fen = () => {};
             var chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
                 sendMessage: () => new Promise(r => reads.push(r))}};
-            function snap_line_clear() {}
-            ` + fn('hold_position') + fn('orient_held_board') + fn('hold_read') + fn('snap_seeded') + ['forget_book', 'forget_opponent_pace', 'snap_position', 'clear_setup_fen'].map(fn).join('') + susp + '\n' + recheck, c);
+            function snap_seeded() {}
+            ` + fn('hold_position') + fn('orient_held_board') + fn('hold_read') + ['forget_book', 'forget_opponent_pace', 'snap_position', 'clear_setup_fen'].map(fn).join('') + susp + '\n' + recheck, c);
         return c;
     };
     const turns = async (n = 5) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
@@ -11075,11 +11075,10 @@ const G1 = (() => {
         setTimeout: (f) => { const id = next++; timers.set(id, f); return id; }, clearTimeout: (id) => { timers.delete(id); }});
     let err = null;
     try {
-        vm.runInContext(`var snap_crop = {x: 1}, snap_unexplained = 0, SNAP_QUOTA_MS = 500, reads = [], release = [];
+        vm.runInContext(`var snap_crop = {x: 1}, SNAP_QUOTA_MS = 500, reads = [], release = [];
             function update_snap_follow_button() {} function setup_fen_msg() {}
-            function snap_line_clear() {}
             function snap_follow_tick() { reads.push(1); return new Promise((r) => release.push(r)); }
-            ${['snap_follow_timer', 'snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['new_follow_line', 'new_follow_state', 'follow_state', 'snap_follow_timer', 'snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start'].map(n => declSrc(psrc, n)).join('\n')}`, c);
     } catch (e) { err = e.message; }
     const fire = () => { const [id, f] = [...timers][0]; timers.delete(id); return f(); };
     const settle = () => new Promise((r) => setImmediate(r));
@@ -13975,9 +13974,9 @@ const G1 = (() => {
         const W = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
         const mk = () => {
             const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
-                'forget_book', 'pv_moves', 'flip_fen_turn', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
-                '=SNAP_FAILS_TO_STOP', '=SNAP_ERRORS_TO_STOP', '=SNAP_PASSING_ERROR', '=snap_misread', '=snap_line', '=snap_before', '=snap_seen', '=snap_own', '=SNAP_PREMOVE_MAX', '=snap_premove_ticks', '=snap_either', '=snap_odd', '=snap_odd_ticks', '=snap_recount', 'snap_odd_clear', '=snap_nothing', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
-                '=snap_impossible', '=snap_reseeded', 'snap_say_impossible', 'rotate_fen_180', 'snap_turned', 'snap_next', 'snap_adopt', 'forget_opponent_pace', 'hold_position', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', '=cell_of', 'follow_infer_ply', 'apply_castling_rights'], `
+                'forget_book', 'pv_moves', 'flip_fen_turn', '=SNAP_RESEED_AFTER',
+                '=SNAP_FAILS_TO_STOP', '=SNAP_ERRORS_TO_STOP', '=SNAP_PASSING_ERROR', '=new_follow_line', '=new_follow_state', '=follow_state', '=snap_before', '=SNAP_PREMOVE_MAX', '=SNAP_ODD_MAX', 'snap_odd_clear', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
+                'snap_say_impossible', 'rotate_fen_180', 'snap_turned', 'snap_next', 'snap_adopt', 'forget_opponent_pace', 'hold_position', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', '=cell_of', 'follow_infer_ply', 'apply_castling_rights'], `
                 var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, turn = 'w', prev_ply_count = 0, turn_override = null;
                 var last_eval = {fen: '', lines: []}, PV = '', read = '', snap_follow_busy = false, snap_follow_timer = 7, explorer_out_of_book, explorer_data, explorer_empty_streak;
                 var PANEL_ROOT = {getElementById: () => null}, board = {position() {}}, document = {hidden: false};

@@ -277,7 +277,7 @@ const reader = (() => {
         var resolve_click_tab = async () => 1, panel_line_reset = () => {}, abandon_search = () => {}, on_new_pos = (f) => { shown.push(f); },
             setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x, snap_follow_stop = () => {};\n` + ['forget_opponent_pace', 'forget_book', 'hold_position'].map(n => declSrc(src, n)).join('\n') + '\n' + src.slice(a, b), c);
     const follow = async (from, seen, to, held) => {
-        c.setup_fen = held || at(from).fen; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = snap_recount = snap_premove_ticks = 0; snap_line_clear()', c);
+        c.setup_fen = held || at(from).fen; c.msg = ''; vm.runInContext('follow_state = {...new_follow_state(), own: follow_state.own}', c);
         const out = [];
         for (let i = from + 1; i <= to; i++) { c.answer = {placement: at(i).placement, trapdoor: seen(i)}; await c.snap_follow_tick(); out.push(c.setup_fen); }
         return out;
@@ -290,7 +290,7 @@ const reader = (() => {
         eq('...and from one that is too high', same(await follow(16, noBox, 28, renumber(at(16).fen, 11)), 16, false), []);
         // the next game is played from the other side, or the board is turned round: the screen says so
         {
-            c.snap_flipped = false; c.setup_fen = at(28).fen; vm.runInContext('snap_side_set = false; snap_misread = null; snap_unexplained = 0; snap_line_clear(); snap_own = setup_fen', c); c.sides.length = 0;
+            c.snap_flipped = false; c.setup_fen = at(28).fen; vm.runInContext('snap_side_set = false; follow_state = {...new_follow_state(), own: setup_fen}', c); c.sides.length = 0;
             const tick = async (i, bottom, black) => { c.answer = {placement: black ? turned(at(i).placement) : at(i).placement, bottom, trapdoor: black ? fromBlack(i) : says(i)}; await c.snap_follow_tick(); return c.setup_fen; };
             const early = []; for (let k = 0; k < 3; k++) early.push(await tick(0, 'black', true) === at(28).fen);
             await tick(0, 'black', true);
@@ -311,7 +311,7 @@ const reader = (() => {
             for (let k = 0; k < 30 && !c.snap_flipped; k++) { c.answer = {placement: turned(packed(fewer)), bottom: 'black', trapdoor: says(27)}; await c.snap_follow_tick(); }
             eq('...also with a man less on it', [c.snap_flipped, c.setup_fen.split(' ')[0]], [true, packed(fewer)]);
             // back to the line for the checks below
-            c.setup_fen = line; c.snap_flipped = false; c.sides.length = 2; vm.runInContext('snap_misread = null; snap_unexplained = 0; snap_line_clear(); snap_own = setup_fen', c);
+            c.setup_fen = line; c.snap_flipped = false; c.sides.length = 2; vm.runInContext('follow_state = {...new_follow_state(), own: setup_fen}', c);
             for (let k = 0; k < 8; k++) await tick(0, null, true);
             eq('...a screen that does not say it turns nothing', [c.snap_flipped, c.setup_fen.split(' ')[0]], [false, turned(at(0).placement)]);
             const kept = c.setup_fen, menu = 'KK6/8/8/8/8/8/8/7k'; for (let k = 0; k < 9; k++) { c.answer = {placement: menu, bottom: 'black', trapdoor: null}; await c.snap_follow_tick(); }
@@ -320,7 +320,7 @@ const reader = (() => {
             eq('...nor does one after the user turned the board by hand', [c.snap_flipped, c.setup_fen.split(' ')[0]], [false, turned(at(2).placement)]);
             vm.runInContext('snap_side_set = false', c);
             // the same in ordinary chess: a new game from Black's side after an endgame
-            c.config.variant = 'chess'; c.setup_fen = '8/5k2/8/8/8/3R4/3K4/8 b - - 0 60'; c.snap_flipped = false; vm.runInContext('snap_misread = null; snap_unexplained = 0; snap_line_clear(); snap_own = setup_fen', c);
+            c.config.variant = 'chess'; c.setup_fen = '8/5k2/8/8/8/3R4/3K4/8 b - - 0 60'; c.snap_flipped = false; vm.runInContext('follow_state = {...new_follow_state(), own: setup_fen}', c);
             const NEW = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', moved = NEW.replace('/8/8/8/8/PPPPPPPP', '/8/8/4P3/8/PPPP1PPP'), seenAs = async (pl, bottom, times) => { for (let k = 0; k < times; k++) { c.answer = {placement: pl, bottom}; await c.snap_follow_tick(); } return c.setup_fen.split(' ')[0]; };
             eq('...and in ordinary chess', [await seenAs(turned(NEW), 'black', 4), c.snap_flipped, await seenAs(turned(moved), 'black', 1)], [NEW, true, moved]);
             c.config.variant = 'trapdoor'; c.snap_flipped = false;
@@ -333,7 +333,7 @@ const reader = (() => {
         eq('...and from the side of Black', same(back, 16), []);
         // a pawn on a lit square read as a bishop
         const swap = (placement, sq, man) => { const l = cells(placement); l[sq] = man; return packed(l); }, d4 = 35, P28 = at(28).placement;
-        const mis = async (held, reads, trap) => { c.setup_fen = held; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = snap_recount = snap_premove_ticks = 0; snap_line_clear()', c); const out = [];
+        const mis = async (held, reads, trap) => { c.setup_fen = held; c.msg = ''; vm.runInContext('follow_state = {...new_follow_state(), own: follow_state.own}', c); const out = [];
             for (const p of reads) { c.answer = {placement: p, trapdoor: trap}; await c.snap_follow_tick(); out.push(c.setup_fen); } return out; };
         const got = await mis(at(27).fen, Array(6).fill(swap(P28, d4, 'b')).concat(P28), says(28));
         eq('screen: the man that moved, read as another kind, is what the legal move says, for as long as it stays that way', [got, c.msg], [Array(7).fill(at(28).fen), '']);
@@ -346,7 +346,7 @@ const reader = (() => {
         eq('screen: quick captures on one square are taken as read after the wait for a new position', (await mis(CAPS[0], [CAPS[1], ...Array(4).fill(CAPS[2])], {dropped: true, movesLeft: null, mover: 'w'})).map(f => CAPS.indexOf(f.split(' ')[0])), [1, 1, 1, 1, 2]);
         // what a real video showed: a premove, a box that counts late, the pointer on a man, a man still sliding
         const tick = async (placement, trap = null) => { c.answer = {placement, trapdoor: trap}; await c.snap_follow_tick(); const f = c.setup_fen.split(' '); return [f[0], f[1], +f[5]].join(' '); };
-        const fresh = (fen) => { c.setup_fen = fen; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = snap_recount = snap_premove_ticks = 0; snap_line_clear(); snap_own = setup_fen', c); };
+        const fresh = (fen) => { c.setup_fen = fen; c.msg = ''; vm.runInContext('follow_state = {...new_follow_state(), own: setup_fen}', c); };
         const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', E5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR';
         const D5 = 'rnbqkbnr/ppp2ppp/8/3pp3/4P3/8/PPPP1PPP/RNBQKBNR', NF3 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R', BOTH = 'rnbqkbnr/ppp2ppp/8/3pp3/4P3/5N2/PPPP1PPP/RNBQKB1R';
         for (const variant of ['trapdoor', 'chess']) {
@@ -453,8 +453,8 @@ const reader = (() => {
         explorer_out_of_book, explorer_data, explorer_empty_streak, turn, setup_view, snap_flipped, PANEL_BOOTED = true, snap_gen = 0, ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null},
         board = {orientation(v) { views.push(v); }}, setup_fen_msg = () => {}, request_drag_select = () => { drags++; }, snap_follow_stop = () => {}, update_snap_follow_button = () => {}, panel_line_reset = () => {},
         abandon_search = () => {}, on_new_pos = (f) => { turn = f.split(' ')[1]; }, resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '', render_unsure = () => {};
-        var snap_impossible = true, drags = 0, cleared = 0; function snap_line_clear() { cleared++; }
-        ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'flip_fen_turn', 'trapdoor_possible', 'is_legal_position', 'trapdoor_least_move', 'fen_cells', 'trapdoor_read_fen', 'snap_position', 'illegal_read_text', 'hold_read', 'snap_seeded', 'hold_position', 'orient_held_board'].map(n => declSrc(src, n)).join('\n'), c);
+        var drags = 0, cleared = 0; function snap_line_clear() { cleared++; }
+        ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'flip_fen_turn', 'trapdoor_possible', 'is_legal_position', 'trapdoor_least_move', 'fen_cells', 'trapdoor_read_fen', 'snap_position', 'illegal_read_text', 'hold_read', 'new_follow_line', 'new_follow_state', 'follow_state', 'snap_seeded', 'hold_position', 'orient_held_board'].map(n => declSrc(src, n)).join('\n') + '\nfollow_state.impossible = true;', c);
     const asked = [], press = async (answer) => { c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async (m) => { asked.push(m.captureAndRecognize.variant); return {low: [], unresolved: [], ...answer}; }}};
         await vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c); return [c.setup_fen.split(' ').slice(0, 2).join(' '), c.setup_fen.split(' ')[5], c.turn, c.setup_view, c.snap_flipped, views.at(-1)]; };
     const p = at(11), q = at(26);
@@ -463,7 +463,7 @@ const reader = (() => {
     eq('...from the side of Black', await press({placement: turned(p.placement), upsideDown: true, trapdoor: {dropped: false, movesLeft: 7, mover: 'w'}}), [p.fen.split(' ').slice(0, 2).join(' '), '6', 'b', 'black', true, 'black']);
     eq('...and when the pawns cannot say, the side of the read before is kept', await press({placement: turned(q.placement), upsideDown: null, trapdoor: {dropped: true, movesLeft: null, mover: 'b'}}), [q.fen.split(' ').slice(0, 2).join(' '), '13', 'w', 'black', true, 'black']);
     eq('...the reader is told the variant', asked, Array(3).fill('trapdoor'));
-    eq('...and each read starts a new line, for following, which leaves the message with the squares to fix alone', [c.cleared, c.snap_own === c.setup_fen, c.snap_impossible], [3, true, false]);
+    eq('...and each read starts a new line, for following, which leaves the message with the squares to fix alone', [c.cleared, ...vm.runInContext('[follow_state.own === setup_fen, follow_state.impossible]', c)], [3, true, false]);
     const kept = c.setup_fen; await press({placement: 'P' + p.placement.slice(1), upsideDown: false, trapdoor: {dropped: false, movesLeft: 6, mover: 'w'}});
     eq('...an impossible read is not held, and a box can be dragged instead', [c.setup_fen === kept, c.drags], [true, 1]);
 })().catch(e => { fails++; console.log('FAIL screen: the camera button threw: ' + (e && e.stack || e)); });

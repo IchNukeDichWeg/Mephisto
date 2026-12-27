@@ -24,17 +24,13 @@ function snap_following() {
 function snap_follow_stop() {
     if (snap_follow_timer !== null) clearTimeout(snap_follow_timer);
     snap_follow_timer = null;
-    snap_unexplained = 0;   // a count from this session must not shorten the next one's re-seed
-    snap_fails = 0;         // nor its failed reads the next one's stop
     update_snap_follow_button();
 }
 
 function snap_follow_start() {
     if (snap_following() || !popup.snap_crop) return;
-    snap_unexplained = snap_recount = snap_premove_ticks = 0;
-    snap_impossible = snap_reseeded = false;
-    snap_line_clear();      // moves seen before following was off say nothing about now
-    snap_fails = 0;
+    // no count and no move of the last session goes into this one
+    follow_state = {...new_follow_state(), own: follow_state.own, misread: follow_state.misread};
     // chained, not setInterval: a fixed 250 ms clock hit the quota and dropped ticks, running behind a video
     const gen = ++snap_follow_gen;
     const loop = async () => {
@@ -179,43 +175,53 @@ function follow_misread(held, after, read) {
     const [at] = off, side = (p) => (!p || p === '.' ? '' : p < 'a' ? 'w' : 'b');
     return off.length === 1 && now[at] !== was[at] && !!side(now[at]) && side(now[at]) === side(seen[at]);
 }
-// The read taken as a misreading, and the placement it stands for: the same picture says nothing new. It ends with the
-// next move, so a wrong guess cannot last.
-let snap_misread = null;   // {read, held}
+// What following knows besides the held position, for as long as it runs.
+const new_follow_state = () => ({
+    own: '',           // the FEN the screen gave last: any other one was set by the user, and is not corrected
+    // {read, held}: the read taken as a misreading, and the placement it stands for: the same picture says nothing
+    // new. It ends with the next move, so a wrong guess cannot last.
+    misread: null,
+    unexplained: 0,    // consecutive reads no single legal move explains
+    premove_ticks: 0,  // a shown premove is waited out
+    recount: 0,        // ticks the screen gave another number or side for the same board
+    fails: 0,          // consecutive failed reads
+    last_error: null,  // dedupe the read-failure warning
+    impossible: false, // the screen gives impossible boards: said once, and taken back with the next read that fits
+    reseeded: false,   // the side to move is a guess, and the panel says so until a move settles it
+    ...new_follow_line(),
+});
+// The part that goes when the held position was not reached by a move seen here.
+const new_follow_line = () => ({
+    line: null,        // the move that led to the held position (see follow_explain): {at, before}, both FENs
+    seen: new Map(),   // the positions of that line (see follow_explain)
+    either: false,     // the side to move is a guess for the rest of the line: a move of either side is taken as played
+    // Men that read as another man, or as none, while nothing arrived anywhere: no move does that. The pointer rests on
+    // one, one is being dragged, a caption lies over them. square -> {read, held}, and for how many ticks.
+    odd: new Map(),
+    odd_ticks: 0,
+    // The last read that no move explained, with all it was compared to. A menu over the board or a man held in the air
+    // gives the same picture tick after tick, and looking for a move costs 29 ms (89 ms in Trap Door).
+    nothing: '',
+});
+let follow_state = new_follow_state();
+const SNAP_PREMOVE_MAX = 40;   // ~20 s. Without an end, a side to move that was wrong after all would stop following for good
+const SNAP_ODD_MAX = 20;       // then the read is let through, because the held position may be the wrong one
 
-// The move that led to the held position, when it was seen here (see follow_explain): {at, before}, both FENs.
-let snap_line = null;
-const snap_before = () => (snap_line && snap_line.at === popup.setup_fen ? snap_line.before : '');
-const snap_seen = new Map();   // the positions of that line (see follow_explain)
-let snap_own = '';             // the FEN the screen gave last: any other one was set by the user, and is not corrected
-// A shown premove is waited out. Without an end, a side to move that was wrong after all would stop following for good.
-const SNAP_PREMOVE_MAX = 40;   // ~20 s
-let snap_premove_ticks = 0;
-// After such an end the side to move is a guess for the rest of the line, so a move of either side is taken as played.
-let snap_either = false;
-
-// Men that read as another man, or as none, while nothing arrived anywhere: no move does that. The pointer rests on
-// one, one is being dragged, a caption lies over them. square -> {read, held}. Such a read is let through after
-// SNAP_ODD_MAX ticks, because the held position may be the wrong one.
-const snap_odd = new Map(), SNAP_ODD_MAX = 20;
-let snap_odd_ticks = 0;
-function snap_odd_clear() { snap_odd.clear(); snap_odd_ticks = 0; }
-// The last read that no move explained, with all it was compared to. A menu over the board or a man held in the air
-// gives the same picture tick after tick, and looking for a move costs 29 ms (89 ms in Trap Door).
-let snap_nothing = '';
-function snap_line_clear() { snap_line = null; snap_either = false; snap_seen.clear(); snap_nothing = ''; snap_odd_clear(); }
+const snap_before = () => (follow_state.line && follow_state.line.at === popup.setup_fen ? follow_state.line.before : '');
+function snap_odd_clear() { follow_state.odd.clear(); follow_state.odd_ticks = 0; }
+function snap_line_clear() { Object.assign(follow_state, new_follow_line()); }
 // A read taken outside the loop (Read Position) is what following goes on from.
 function snap_seeded(fen) {
-    snap_own = fen;
+    follow_state.own = fen;
     snap_line_clear();
-    snap_impossible = snap_reseeded = false;   // or a running loop would write over the squares to fix
+    follow_state.impossible = follow_state.reseeded = false;   // or a running loop would write over the squares to fix
 }
 // The read with the held men put back where the same odd man is read again.
 function snap_odd_mended(held, placement) {
     const was = fen_cells(held), now = [...fen_cells(placement)];
-    for (const [i, odd] of snap_odd) {
+    for (const [i, odd] of follow_state.odd) {
         if (now[i] === odd.read && was[i] === odd.held) now[i] = odd.held;
-        else snap_odd.delete(i);
+        else follow_state.odd.delete(i);
     }
     return cells_placement(now);
 }
@@ -225,7 +231,7 @@ function snap_odd_note(held, placement) {
     if (!off.length || off.some(i => was[i] === '.')) return false;
     // a man gone from its own square that stands where another one was, and more men gone: quick captures on one square
     if (off.length > 2 && off.some(i => now[i] !== '.' && off.some(j => now[j] === '.' && was[j] === now[i]))) return false;
-    for (const i of off) snap_odd.set(i, {read: now[i], held: was[i]});
+    for (const i of off) follow_state.odd.set(i, {read: now[i], held: was[i]});
     return true;
 }
 
@@ -241,20 +247,17 @@ function trapdoor_renumbered(fen, seen) {
 // While the board stands still the box puts the held number right, and the lit squares a guessed side to move, once
 // they said the same for this many ticks.
 const SNAP_RECOUNT_AFTER = 3;
-let snap_recount = 0;
 function trapdoor_recount(seen) {
     const f = popup.setup_fen.split(' '), known = !!snap_before();
-    if (popup.config.variant !== 'trapdoor' || !seen || popup.setup_fen !== snap_own || (seen.movesLeft == null && (known || !seen.mover))) return null;
+    if (popup.config.variant !== 'trapdoor' || !seen || popup.setup_fen !== follow_state.own || (seen.movesLeft == null && (known || !seen.mover))) return null;
     const mover = known ? (f[1] === 'w' ? 'b' : 'w') : seen.mover;
     if (known && seen.mover !== mover) return null;   // a man held over its square: the box has not counted that yet
     const says = trapdoor_read_fen(f[0], {...seen, mover}, popup.setup_fen, popup.snap_flipped).split(' ');
-    if ((says[1] === f[1] && says[5] === f[5]) || (known && says[1] !== f[1])) { snap_recount = 0; return null; }
-    if (++snap_recount < SNAP_RECOUNT_AFTER) return null;
+    if ((says[1] === f[1] && says[5] === f[5]) || (known && says[1] !== f[1])) { follow_state.recount = 0; return null; }
+    if (++follow_state.recount < SNAP_RECOUNT_AFTER) return null;
     return says[1] === f[1] ? [...f.slice(0, 5), says[5]].join(' ') : says.join(' ');
 }
 
-let snap_last_error = null;    // dedupe the read-failure warning
-let snap_unexplained = 0;      // consecutive reads no single legal move explains
 const SNAP_RESEED_AFTER = 4;   // ~2s at the 500ms quota cadence (8 was calibrated for a 250ms loop)
 // Consecutive failed reads before following stops. One was enough, and a worker restart (MV3 ends an idle
 // worker; the message then fails once) ended following for good mid-game.
@@ -262,16 +265,12 @@ const SNAP_FAILS_TO_STOP = 5;
 const SNAP_ERRORS_TO_STOP = 20;   // an error the worker answers (~10 s): a capture may hiccup for a while
 // normal while following, and never a reason to stop: another tab is in front, Chrome's limit on captures
 const SNAP_PASSING_ERROR = /tab is not visible|MAX_CAPTURE_VISIBLE_TAB_CALLS/;
-let snap_fails = 0;
 
-// Said once while the screen gives impossible boards, and taken back with the next read that fits.
-let snap_impossible = false;
-let snap_reseeded = false;   // the side to move is a guess, and the panel says so until a move settles it
 function snap_say_impossible(on) {
-    if (on === snap_impossible) return;
-    snap_impossible = on;
+    if (on === follow_state.impossible) return;
+    follow_state.impossible = on;
     setup_fen_msg(on ? i18n('panel.fen.illegal_read', 'Read a position that is not legal - try dragging a box around the board')
-        : snap_reseeded ? i18n('panel.fen.reseeded', 'Re-seeded · check the side to move')
+        : follow_state.reseeded ? i18n('panel.fen.reseeded', 'Re-seeded · check the side to move')
         : i18n('panel.fen.following', 'Following the screen'));
 }
 
@@ -280,10 +279,10 @@ function snap_say_impossible(on) {
 function snap_turned(read, seen, prev) {
     popup.snap_flipped = !popup.snap_flipped;
     snap_odd_clear();
-    snap_unexplained = SNAP_RESEED_AFTER;   // it was waited for already
-    snap_odd_ticks = SNAP_ODD_MAX;
+    follow_state.unexplained = SNAP_RESEED_AFTER;   // it was waited for already
+    follow_state.odd_ticks = SNAP_ODD_MAX;
     const next = read === prev[0] ? {fen: popup.setup_fen, before: snap_before()} : snap_next(read, seen, prev);   // the same game, or another
-    snap_unexplained = 0;
+    follow_state.unexplained = 0;
     snap_odd_clear();
     if (next && is_legal_position(next.fen)) {
         popup.setup_view = popup.snap_flipped ? 'black' : 'white';
@@ -299,27 +298,27 @@ function snap_turned(read, seen, prev) {
 function snap_next(placement, seen, prev, turned = null) {
     // Infer WHICH ply was played: confirms the read (one misread square would put the colour out of
     // phase for good) and derives turn, ep, castling and counters, correcting a wrong starting colour.
-    if (popup.setup_fen !== snap_own) snap_line_clear();
+    if (popup.setup_fen !== follow_state.own) snap_line_clear();
     const from = trapdoor_follow_from(popup.setup_fen, seen), before = snap_before();
-    const mended = snap_odd.size ? snap_odd_mended(prev[0], placement) : placement;
+    const mended = follow_state.odd.size ? snap_odd_mended(prev[0], placement) : placement;
     const odd = mended !== placement, second = odd && mended !== prev[0] ? mended : null;
     const asked = [from, before, placement, second].join('|');
     let next = null;
-    if (asked !== snap_nothing) {
-        next = follow_explain(from, before, placement, snap_seen) || (second && follow_explain(from, before, second, snap_seen));
+    if (asked !== follow_state.nothing) {
+        next = follow_explain(from, before, placement, follow_state.seen) || (second && follow_explain(from, before, second, follow_state.seen));
         const fen = next ? null : follow_infer_ply(from, placement, (after) => follow_misread(prev[0], after, placement), !!before);
         if (fen) {
-            snap_misread = {read: placement, held: fen.split(' ')[0]};
+            follow_state.misread = {read: placement, held: fen.split(' ')[0]};
             next = {fen, before: ply_before(from, fen)};
         }
-        if (!next) snap_nothing = asked;
+        if (!next) follow_state.nothing = asked;
     }
     if (next) {
-        snap_unexplained = 0;
+        follow_state.unexplained = 0;
         if (!odd) snap_odd_clear();
         if (next.premove) {
-            if (!snap_either && ++snap_premove_ticks < SNAP_PREMOVE_MAX) return null;
-            snap_either = true;
+            if (!follow_state.either && ++follow_state.premove_ticks < SNAP_PREMOVE_MAX) return null;
+            follow_state.either = true;
             const fen = follow_infer_ply(from, odd && !follow_infer_ply(from, placement) ? mended : placement);
             next = {fen, before: ''};
         }
@@ -327,11 +326,11 @@ function snap_next(placement, seen, prev, turned = null) {
     }
     // only a line seen here is worth more than the screen, and the ring that falls takes men without a move
     const dropping = seen?.dropped && Number(prev[5]) <= 12;
-    if (before && !dropping && snap_odd_note(prev[0], placement) && ++snap_odd_ticks < SNAP_ODD_MAX) return null;
+    if (before && !dropping && snap_odd_note(prev[0], placement) && ++follow_state.odd_ticks < SNAP_ODD_MAX) return null;
     // Nothing legal explains the read: usually a mid-animation frame, but a jump of several plies
     // would never be explained and following would stop dead. After a short run take it as read.
-    if (snap_odd_ticks < SNAP_ODD_MAX && ++snap_unexplained < SNAP_RESEED_AFTER) return null;
-    snap_unexplained = 0;
+    if (follow_state.odd_ticks < SNAP_ODD_MAX && ++follow_state.unexplained < SNAP_RESEED_AFTER) return null;
+    follow_state.unexplained = 0;
     if (turned) return snap_turned(turned, seen, prev);
     let fen = popup.config.variant === 'trapdoor' ? trapdoor_read_fen(placement, seen, popup.setup_fen, popup.snap_flipped)
         : `${placement} ${prev[1] || 'w'} - - 0 1`;
@@ -342,25 +341,25 @@ function snap_next(placement, seen, prev, turned = null) {
     snap_line_clear();
     console.warn('Mephisto: could not explain the board as one move -- re-seeding from what is on screen');
     setup_fen_msg(i18n('panel.fen.reseeded', 'Re-seeded · check the side to move'));
-    snap_reseeded = true;
+    follow_state.reseeded = true;
     return {fen, before: ''};
 }
 
 function snap_adopt(fen, before) {
     snap_say_impossible(false);
-    if (before && snap_reseeded) {
-        snap_reseeded = false;
+    if (before && follow_state.reseeded) {
+        follow_state.reseeded = false;
         setup_fen_msg(i18n('panel.fen.following', 'Following the screen'));
     }
-    snap_own = fen;
-    snap_premove_ticks = 0;
-    snap_line = before ? {at: fen, before} : null;
+    follow_state.own = fen;
+    follow_state.premove_ticks = 0;
+    follow_state.line = before ? {at: fen, before} : null;
     if (before) {
         const from = before.split(' ')[0];
-        if (!snap_seen.has(from)) snap_seen.set(from, {fen: before, before: ''});
-        snap_seen.set(fen.split(' ')[0], {fen, before});
+        if (!follow_state.seen.has(from)) follow_state.seen.set(from, {fen: before, before: ''});
+        follow_state.seen.set(fen.split(' ')[0], {fen, before});
     }
-    snap_recount = 0;
+    follow_state.recount = 0;
     hold_position(fen, {same_game: !!before});   // no `before`: another game, as far as is known
 }
 
@@ -379,15 +378,15 @@ async function snap_follow_tick() {
         if (snap_follow_timer === null || !popup.snap_crop || !popup.setup_fen) return;
         if (res?.error) {
             // said once: Chrome's capture quota otherwise looks like a slow recogniser
-            if (res.error !== snap_last_error) {
-                snap_last_error = res.error;
+            if (res.error !== follow_state.last_error) {
+                follow_state.last_error = res.error;
                 console.warn('Mephisto: screen read failed:', res.error);
             }
-            if (!SNAP_PASSING_ERROR.test(res.error) && ++snap_fails >= SNAP_ERRORS_TO_STOP) snap_give_up();
+            if (!SNAP_PASSING_ERROR.test(res.error) && ++follow_state.fails >= SNAP_ERRORS_TO_STOP) snap_give_up();
             return;
         }
-        snap_last_error = null;
-        snap_fails = 0;
+        follow_state.last_error = null;
+        follow_state.fails = 0;
         if (!res || !res.placement) return;
         // rotate the READ, so everything below works in the frame the panel holds
         const rotated = rotate_fen_180(`${res.placement} w - - 0 1`).split(' ')[0] || res.placement;
@@ -397,20 +396,20 @@ async function snap_follow_tick() {
         if (placement === prev[0]) {   // unchanged: don't restart the search, unless the count on the screen says otherwise
             snap_odd_clear();
             snap_say_impossible(false);
-            snap_premove_ticks = 0;
+            follow_state.premove_ticks = 0;
             const fen = trapdoor_recount(res.trapdoor);
             if (fen && is_legal_position(fen)) snap_adopt(fen, snap_before());
             return;
         }
-        snap_recount = 0;
-        if (snap_misread && snap_misread.held === prev[0] && snap_misread.read === placement) return;
+        follow_state.recount = 0;
+        if (follow_state.misread && follow_state.misread.held === prev[0] && follow_state.misread.read === placement) return;
         // Trap Door Chess, but no board could be measured (something lies over it): after the drop such a read is wrong
         if (res.trapdoor === null && Number(prev[5]) > 12) return;
         const next = snap_next(placement, res.trapdoor, prev, turned);
         if (next && is_legal_position(next.fen)) snap_adopt(next.fen, next.before);
     } catch (e) {
         // tab gone or recogniser down: stop rather than spin, after a short run (one may be a worker restart)
-        if (++snap_fails < SNAP_FAILS_TO_STOP) return console.warn('Mephisto: screen read threw, trying again:', e);
+        if (++follow_state.fails < SNAP_FAILS_TO_STOP) return console.warn('Mephisto: screen read threw, trying again:', e);
         snap_give_up();
     } finally {
         snap_follow_busy = false;
