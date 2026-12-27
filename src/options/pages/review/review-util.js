@@ -1,23 +1,14 @@
 // Game Review: the small helpers its files share - settings, texts, and the names of players, moves and classes.
 // The review they read (`report`) is a global of review-state.js.
+import {esc, storedOr, setCfg} from "../../util/page.js";
+
 const Core = self.MephistoReviewCore;
 
 const tr = (key, dflt, vars) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.t(key, dflt, vars)
     : String(dflt).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)));
 
 // Own keys, not the panel's: a review's depth and thread count would be absurd for live play.
-
-function cfg(key) {
-    const raw = MephistoConfig.get(key);
-    if (raw == null || raw === '') return CFG_DEFAULTS[key];
-    try {
-        return JSON.parse(raw) ?? CFG_DEFAULTS[key];
-    } catch (e) {
-        return CFG_DEFAULTS[key];
-    }
-}
-
-function setCfg(key, value) { MephistoConfig.set(key, JSON.stringify(value)); }
+const cfg = (key) => storedOr(key, CFG_DEFAULTS[key]);
 
 // A finished report keeps its own rules, whatever the dropdown says now.
 function reportVariant() { return report?.opts?.variant || 'chess'; }
@@ -26,9 +17,6 @@ function reportVariant() { return report?.opts?.variant || 'chess'; }
 function tryMove(chess, move) {
     try { return chess.move(move); } catch (e) { return null; }
 }
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
-    ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 // assemble's ceiling on a move's cp loss. A missed mate (a ~99,500 gap) and a real 10-pawn drop both land
 // on it, so lossNum prints it as "≥1000", never as an exact 1000.
@@ -104,5 +92,5 @@ function uciToSan(fen, uci, variant) {
     return pvToSan(fen, [uci], variant)[0] || uci;
 }
 
-export {tr, cfg, setCfg, reportVariant, tryMove, esc, LOSS_CAP, lossNum, CLASS_COLOUR, CLASS_LABEL, CLASS_TIP, classLabel, UNGRADED, shownClass,
+export {tr, cfg, reportVariant, tryMove, LOSS_CAP, lossNum, CLASS_COLOUR, CLASS_LABEL, CLASS_TIP, classLabel, UNGRADED, shownClass,
         shownLabel, phaseLabel, playerParts, playerName, playerLine, moveLabel, pvToSan, uciToSan};

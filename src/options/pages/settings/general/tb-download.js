@@ -1,5 +1,5 @@
 // Local Tablebases on the General page: the folder, its state line and the download of the tables.
-import {$, statusLine} from "../../../util/page.js";
+import {$, sayIn} from "../../../util/page.js";
 
 const {t, count: groupDigits} = MephistoI18n;
 
@@ -285,7 +285,7 @@ async function downloadTablebases(say, notifyWorker) {
 // Local Tablebases: the picked folder's handle (tb-store.js) feeds the in-browser decoder. The row
 // always SAYS its state; Chrome may drop read permission between sessions (Re-allow).
 function initTablebaseFolder() {
-    const say = statusLine('tb_path_status');
+    const say = sayIn('tb_path_status');
     const notifyWorker = () => { try { chrome.runtime.sendMessage({tbChanged: true}); } catch (e) { /* SW asleep */ } };
     // the in-browser prober stops at 5 men (TB_JS_MAX_MEN)
     const bigNote = (men) => Object.keys(men || {}).some(n => +n > 5)

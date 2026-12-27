@@ -158,7 +158,7 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
     // [what, file, the function the line goes into (its first line), the line, what must be reported; null = nothing]
     const PLANTS = [
         ['an undeclared call in a settings page', 'src/options/pages/settings/general/general.js', 'function fill_bot_games() {', 'planted(1);', 'planted (options.html)'],
-        ['...an assignment is no declaration', 'src/options/pages/review/review-util.js', 'function cfg(key) {', 'planted = key;', 'planted (options.html)'],
+        ['...an assignment is no declaration', 'src/options/pages/review/review-util.js', 'function tryMove(chess, move) {', 'planted = move;', 'planted (options.html)'],
         ['...in a script the options pages share', 'src/options/util/engines.js', 'function makeEngine(id, opts, clientId) {', 'planted(id);', 'planted (options.html)'],
         ['...in the panel', 'src/popup/popup.js', 'function feature_rows() {', 'planted();', 'planted (content script)'],
         ['...in a part of the panel', 'src/popup/playstyle.js', 'self.MephistoParts.playstyle = function (popup) {', 'const f = () => planted;', 'planted (content script)'],

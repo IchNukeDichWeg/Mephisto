@@ -1,5 +1,6 @@
 import { FormElement } from "./FormElement.js";
 import {wireFilter} from "./settings-filter.js";
+import {saveBlob} from "./page.js";
 
 // stored raw, not as JSON, so an import's JSON check would refuse a file carrying one
 const RAW_KEYS = ['ui_mode', 'mephisto_installed_version'];
@@ -247,12 +248,7 @@ export class SettingsPage {
         // every setting is a JSON string; the worker's bookkeeping is not, and import refuses it
         for (const [k, v] of Object.entries(all)) if (typeof v !== 'string') delete all[k];
         for (const k of MACHINE_KEYS) delete all[k];
-        const url = URL.createObjectURL(new Blob([JSON.stringify(all, null, 2)], {type: 'application/json'}));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'mephisto-settings.json';
-        a.click();
-        URL.revokeObjectURL(url);
+        saveBlob(new Blob([JSON.stringify(all, null, 2)], {type: 'application/json'}), 'mephisto-settings.json');
     }
 
     async onImportConfigValues(file) {

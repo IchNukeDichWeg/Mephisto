@@ -2101,7 +2101,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         note: t => { status.textContent = t || ''; }});
     vm.runInContext('var games = [], running = false;'
         + 'function selectedGame() { return games[+$("rv_game_select").value] || games[0]; }'
-        + ['tr', 'cfg', 'setCfg', 'RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'PGN_VARIANTS', 'taggedRules', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(src, n)).join('\n') + '\n'
+        + ['tr', 'storedOr', 'cfg', 'setCfg', 'RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'PGN_VARIANTS', 'taggedRules', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(src, n)).join('\n') + '\n'
         + ';(function () {' + wiring + '})();', c);
     const drain = () => { while (timers.length) timers.shift()(); };
     const scenario = (pgn) => {

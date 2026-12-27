@@ -1,6 +1,6 @@
 import {SettingsPage} from "../../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../../util/limits.js";
-import {$, statusLine} from "../../../util/page.js";
+import {$, sayIn} from "../../../util/page.js";
 import {initHotkeys} from "./hotkey-editor.js";
 import {initUpdater} from "./updater-ui.js";
 import {initPuzzleDb, puzzleImport} from "./puzzle-db-ui.js";
@@ -433,7 +433,7 @@ class GeneralSettings extends SettingsPage {
 
     // The panel's own Polyglot book. Always SAY what is loaded: a silent row reads as a failed load.
     initOwnBook() {
-        const say = statusLine('own_book_status');
+        const say = sayIn('own_book_status');
         const sync = async () => {
             let info = null;
             try { info = await self.MephistoBooks.info(); } catch (e) { /* no store yet */ }

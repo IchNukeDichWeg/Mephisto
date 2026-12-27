@@ -1,14 +1,13 @@
 // What the chess board (analysis.js) and the Shogi/Xiangqi board (large-board.js) of the Analysis page share: the
 // rows of moves beside the board and the small helpers both write them with.
-const $ = (id) => document.getElementById(id);
+import {esc} from "../../util/page.js";
+
 // the English default is also what the logic tests read: they run the page's code without MephistoI18n
 const tr = (key, dflt, vars) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.t(key, dflt, vars)
     : String(dflt).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)));
 const nodesText = (n) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.nodes(n) : `${Math.round(n)} nodes`);
 // A decimal in the page's language (41,2 in German)
 const numText = (x, digits) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.num(x, digits) : Number(x).toFixed(digits));
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
-    ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 // One move of a list: its rank (in the colour of its arrow), its number and the move with the line after it.
 // `share`: the per cent of a move that people play, drawn behind the row; an engine's line has none.
@@ -52,4 +51,4 @@ function wireLineRows(host, play) {
     });
 }
 
-export {$, tr, esc, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows};
+export {tr, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows};

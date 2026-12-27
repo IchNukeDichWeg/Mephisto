@@ -2,9 +2,10 @@ import {wirePgnDrop} from "../../util/dragdrop.js";
 import {SettingsPage} from "../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
 import {EE_VERSION, EE_CLASS, eeCached, eeDownload, eeForget, eeRun, eeCommands, eeVersion, eeSwept, eeNewer, eeCheckUpdate, eeUpdate, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, charmCached, charmDownload, charmForget} from "./ee-host.js";
-import {tr, cfg, setCfg, reportVariant, tryMove, esc, LOSS_CAP, lossNum, CLASS_COLOUR, CLASS_LABEL, CLASS_TIP, classLabel, UNGRADED, shownClass,
+import {esc, setCfg, saveBlob} from "../../util/page.js";
+import {tr, cfg, reportVariant, tryMove, LOSS_CAP, lossNum, CLASS_COLOUR, CLASS_LABEL, CLASS_TIP, classLabel, UNGRADED, shownClass,
         shownLabel, phaseLabel, playerName, playerParts, playerLine, moveLabel, pvToSan, uciToSan} from "./review-util.js";
-import {saveBlob, exportHtml, copyPgn, savePgn, sendToLichess, copyCard, saveCard} from "./review-export.js";
+import {exportHtml, copyPgn, savePgn, sendToLichess, copyCard, saveCard} from "./review-export.js";
 import {STRENGTH_MIN_MOVES, strengthKind, strengthBands, strengthSweep, strengthPass, humanJudgedBy, renderStrength} from "./review-strength.js";
 
 // Game Review: analyse a finished game on this page with the extension's own engines; nothing is

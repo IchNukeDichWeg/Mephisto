@@ -9,7 +9,8 @@
 // ponytail: no move tree, no PGN/KIF/PXF import, no clocks. A move played off the middle of the line
 // truncates it. Add a tree when someone studies variations here.
 
-import {$, tr, esc, nodesText, lineRow, noteRow, setLineRows, wireLineRows} from "./lines.js";
+import {$, esc} from "../../util/page.js";
+import {tr, nodesText, lineRow, noteRow, setLineRows, wireLineRows} from "./lines.js";
 
 const LARGE_ENGINE = 'fairy-stockfish-14-large-nnue';
 

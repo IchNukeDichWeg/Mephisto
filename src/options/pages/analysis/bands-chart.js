@@ -1,6 +1,7 @@
 // The "Moves by rating" chart of the Analysis page: one line per move over the ratings, and the readout under the pointer.
 // analysis.js runs the nets and hands over `steps` (the ratings) and `series` (one per move, its worth at each rating).
-import {tr, esc, numText} from "./lines.js";
+import {esc} from "../../util/page.js";
+import {tr, numText} from "./lines.js";
 
 const Core = self.MephistoReviewCore;
 

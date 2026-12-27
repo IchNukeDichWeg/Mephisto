@@ -11,7 +11,7 @@ const pageMethod = (name) => methodSrc(source('src/options/util/SettingsPage.js'
 // the Analysis Limit's words, on a table of the test's own
 const searchLimitIn = (i18n) => vm.runInNewContext(`(${declSrc(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), 'searchLimit')})`, {t: (...a) => i18n.t(...a), nodes: (n) => i18n.nodes(n)});
 // the class every settings page extends, for a context of its own; the search is run by its own checks
-const PAGE_CLASS = 'function wireFilter() {}\n' + source('src/options/util/SettingsPage.js').replace(/^import .*$/gm, '').replace('export class', 'class');
+const PAGE_CLASS = 'function wireFilter() {}\n' + declSrc(source('src/options/util/page.js'), 'saveBlob') + '\n' + source('src/options/util/SettingsPage.js').replace(/^import .*$/gm, '').replace('export class', 'class');
 // the search, as the method of a page that a small DOM can run
 const filterMethod = `wireFilter() {\nconst MephistoI18n = globalThis.MephistoI18n || {t: (k, d) => d};\n${source('src/options/util/settings-filter.js').replace(/^export /gm, '')}\nwireFilter(this); }`;
 const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
@@ -632,7 +632,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
         const form = (pg, over = {}) => {
             const c = pg.c, alerts = [], els = {};
             Object.assign(c, {alert: m => alerts.push(m), confirm: () => true, MephistoI18n: {errText: k => k, t: (k, d) => d, apply() {}}, window: c,
-                Blob: function (p) { this.text = p.join(''); }, URL: {createObjectURL: (b) => { c.exported = b.text; return 'u'; }, revokeObjectURL() {}},
+                Blob: function (p) { this.text = p.join(''); }, setTimeout: (f) => f(), URL: {createObjectURL: (b) => { c.exported = b.text; return 'u'; }, revokeObjectURL() {}},
                 document: {activeElement: null, createElement: () => ({click() {}}), getElementById: id => els[id] ||= {on: {}, addEventListener(t, f) { this.on[t] = f; }}},
                 FormElement: class { constructor(name, d, type, dflt) { Object.assign(this, {name, default: dflt, valueType: 'number', elem: {type: 'text'}}); }
                     registerChangeListener(f) { this.changed = f; } getValue() { return this.v; } setValue(v) { this.v = v; }}, ...over});
@@ -2898,7 +2898,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
         let blobText = null;
         const A = {elo: '1800', compute_time: '500', calibrate_pending: 'false', calibrated: 'true', engine_advised: 'true'};
         const ex = mk(A, {Blob: class { constructor(parts) { blobText = parts.join(''); } },
-            URL: {createObjectURL: () => 'blob:x', revokeObjectURL: () => {}}, document: {createElement: () => ({click() {}})}});
+            setTimeout: (f) => f(), URL: {createObjectURL: () => 'blob:x', revokeObjectURL: () => {}}, document: {createElement: () => ({click() {}})}});
         await vm.runInContext('page.onExportConfigValues()', ex.c);
         const out = blobText ? JSON.parse(blobText) : {};
         ok('SETTINGSPAGE-3 (3.1.337): the export leaves out calibrate_pending, calibrated and engine_advised, settings stay',
@@ -3488,7 +3488,7 @@ const G7 = (() => {
     const run = async (get) => {
         const p = page({ctx: {chrome: {storage: {local: {get}}},
             Blob: class { constructor(parts, o) { this.text = parts.join(''); this.type = o.type; blobs.push(this); } },
-            URL: {createObjectURL: (b) => 'blob:' + blobs.indexOf(b), revokeObjectURL: (u) => revoked.push(u)}}});
+            setTimeout: (f) => f(), URL: {createObjectURL: (b) => 'blob:' + blobs.indexOf(b), revokeObjectURL: (u) => revoked.push(u)}}});
         await p.page.onExportConfigValues();
         return p;
     };
@@ -4419,7 +4419,7 @@ const G7 = (() => {
 }
 // ---- SHOT-GEN-DARK-8 / GENERALJS-VIS-10 (3.1.343): error text reaches 4.5:1 in both themes ----
 {
-    // statusLine() used an undefined --mp-bad, so its #c0392b fallback was 3.3:1 on the dark page, and
+    // the status line used an undefined --mp-bad, so its #c0392b fallback was 3.3:1 on the dark page, and
     // the off Humanize mix total used a fixed #c25b5b (4.2:1 in both themes)
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     const gj = generalSource();

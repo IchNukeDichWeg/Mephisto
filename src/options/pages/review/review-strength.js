@@ -1,5 +1,6 @@
 // Game Review: the strength estimate - the sweep over the human model's ratings, the arithmetic on it, and its cards.
-import {tr, cfg, esc, phaseLabel, playerName, moveLabel, uciToSan} from "./review-util.js";
+import {esc} from "../../util/page.js";
+import {tr, cfg, phaseLabel, playerName, moveLabel, uciToSan} from "./review-util.js";
 
 const Core = self.MephistoReviewCore;
 const {MAIA_BANDS, makeEngine, takesRating, ratingSteps, ratingFor, humanLabel} = self.MephistoEngines;

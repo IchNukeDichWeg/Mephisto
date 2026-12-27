@@ -18,9 +18,9 @@ function source(file, root = ROOT) {
 // The files of each part, in load order. A file split out of one of them is added to its list here.
 const CONTENT_FILES = ['src/scripts/game-end.js', 'src/scripts/four-player-board.js', 'src/scripts/page-captures.js', 'src/scripts/board-overlay.js', 'src/scripts/clocks.js', 'src/scripts/start-positions.js', 'src/scripts/variants-board.js', 'src/scripts/move-list.js', 'src/scripts/board-readers.js', 'src/scripts/content-script.js'];
 const WORKER_FILES = ['src/scripts/background-script.js', 'src/scripts/ccr-client.js'];
-const REVIEW_FILES = ['src/options/pages/review/review-util.js', 'src/options/pages/review/review-export.js', 'src/options/pages/review/review-strength.js',
+const REVIEW_FILES = ['src/options/util/page.js', 'src/options/pages/review/review-util.js', 'src/options/pages/review/review-export.js', 'src/options/pages/review/review-strength.js',
     'src/options/pages/review/review.js'];
-const ANALYSIS_FILES = ['lines.js', 'match.js', 'bands-chart.js', 'analysis.js'].map(f => 'src/options/pages/analysis/' + f);
+const ANALYSIS_FILES = ['util/page.js', ...['lines.js', 'match.js', 'bands-chart.js', 'analysis.js'].map(f => 'pages/analysis/' + f)].map(f => 'src/options/' + f);
 const GENERAL_FILES = ['src/options/util/page.js', ...['hotkey-editor.js', 'updater-ui.js', 'puzzle-db-ui.js', 'tb-download.js', 'general.js'].map(f => 'src/options/pages/settings/general/' + f)];
 // what Chrome puts into every chess page, and what the worker adds there when a panel opens
 const pageScripts = (root = ROOT) => JSON.parse(source('manifest.json', root)).content_scripts[0].js;
@@ -35,8 +35,8 @@ const workerSource = () => joined(WORKER_FILES);
 const reviewSource = () => joined(REVIEW_FILES);
 const analysisSource = () => joined(ANALYSIS_FILES);
 const generalSource = () => joined(GENERAL_FILES);
-// The Shogi/Xiangqi board of the Analysis page with the helpers it takes from lines.js, as a plain script
-const largeBoardSource = () => ['lines.js', 'large-board.js'].map(f => source('src/options/pages/analysis/' + f)
+// The Shogi/Xiangqi board of the Analysis page with the helpers it takes from page.js and lines.js, as a plain script
+const largeBoardSource = () => ['util/page.js', 'pages/analysis/lines.js', 'pages/analysis/large-board.js'].map(f => source('src/options/' + f)
     .replace(/^(import|export) \{.*\n/gm, '')).join('\n');
 // One module of src/offscreen/ with the ones it shares code with in front, as a plain script: its imports and
 // exports are gone, and the caller supplies onnxruntime (`ort`), `fetchModel` and `__imp` for a late import.

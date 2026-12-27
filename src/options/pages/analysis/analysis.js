@@ -5,7 +5,8 @@ import {SettingsPage} from "../../util/SettingsPage.js";
 const {bufferLookup: lookupPolyglot} = self.MephistoPolyglot;
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
-import {$, tr, esc, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows} from "./lines.js";
+import {$, esc, storedOr, setCfg, saveBlob, inlineText, inlineImage} from "../../util/page.js";
+import {tr, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows} from "./lines.js";
 import {BAND_COLOURS, drawBands} from "./bands-chart.js";
 import {moveText, MATCH_VARIANTS, MATCH_HASH, MATCH_MAX_MS, matchRefusal, matchOutcome, matchMove, matchScore, matchPgn, matchReasonText} from "./match.js";
 import {showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame} from "./large-board.js";
@@ -39,12 +40,7 @@ const AN_INFINITE = 61;
 // the depth slider's ceiling: 40 plies is already a very long sit on the WASM builds
 const AN_DEPTH_MAX = 40;
 
-function cfg(key) {
-    const raw = MephistoConfig.get(key);
-    if (raw == null || raw === '') return CFG[key];
-    try { return JSON.parse(raw) ?? CFG[key]; } catch (e) { return CFG[key]; }
-}
-function setCfg(key, value) { MephistoConfig.set(key, JSON.stringify(value)); }
+const cfg = (key) => storedOr(key, CFG[key]);
 
 let board = null, flipped = false;
 // THE LINE IS A VIEW OF A TREE: `positions` is the path from the start through the current node and
@@ -635,22 +631,6 @@ const AN_EXPORT_RESET = `
   .an-band-tip { display: none; }
 `;
 
-async function inlineText(path) {
-    try {
-        const r = await fetch(chrome.runtime.getURL(path.replace(/^\//, '')));
-        return r.ok ? await r.text() : '';
-    } catch (e) { return ''; }
-}
-
-async function inlineImage(url) {
-    try {
-        const r = await fetch(url);
-        if (!r.ok) return null;
-        const bin = Array.from(new Uint8Array(await r.arrayBuffer()), b => String.fromCharCode(b)).join('');
-        return `data:${r.headers.get('content-type') || 'image/png'};base64,${btoa(bin)}`;
-    } catch (e) { return null; }
-}
-
 // the chart's numbers as a table
 function exportBandTable(bands) {
     if (!bands?.series?.length) return '';
@@ -718,12 +698,7 @@ ${exportBandTable(bands)}` : ''}
 <p class="an-status">${esc(tr('an.export_footer', 'Written by the Mephisto Chess Extension. Everything in this file was computed on the machine that wrote it; nothing was uploaded.'))}</p>
 </div></main></body></html>`;
 
-        const url = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `position-${pos.fen.split(' ')[0].replace(/\W+/g, '').slice(0, 24)}.html`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        saveBlob(new Blob([html], {type: 'text/html'}), `position-${pos.fen.split(' ')[0].replace(/\W+/g, '').slice(0, 24)}.html`);
         status(tr('an.export_done', 'Position exported.'));
     } catch (e) {
         status(tr('an.export_failed', 'Could not build the export: {err}', {err: e.message || e}), 'err');

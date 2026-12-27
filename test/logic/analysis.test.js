@@ -1491,7 +1491,7 @@ globalThis.largeBoardTable = () => {
         ENGINES: [{id: 'stockfish-18-nnue', label: 'Stockfish 18'}, {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish 14'}],
         $: (id) => sels[id] || null});
     try {
-        vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'FAIRY_ONLY', 'FAIRY_ENGINE', 'TRAPDOOR_ENGINE', 'anVariant', 'variantName', 'engineLabel', 'setPick') + decls(aj, 'cfg', 'setCfg')
+        vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'FAIRY_ONLY', 'FAIRY_ENGINE', 'TRAPDOOR_ENGINE', 'anVariant', 'variantName', 'engineLabel', 'setPick') + decls(aj, 'storedOr', 'cfg', 'setCfg')
             + declSrc(aj, 'refuseFairyOnly') + '\n', c);
     } catch (e) { console.log('ANALYSIS-1 slice threw: ' + e.message); }
     const set = (k, v) => { store[k] = JSON.stringify(v); };
@@ -1569,7 +1569,7 @@ globalThis.largeBoardTable = () => {
     const store = {an_variant: '"crazyhouse"', an_human: '"maia3"', an_band: '"1500"', an_game: ''};
     const c = vm.createContext({store, started: []});
     vm.runInContext(`const MephistoConfig = {get: (k) => store[k]}; const CFG = {an_band: '1500', an_variant: 'chess'};
-        ${fn('function cfg(key)')}
+        ${decls(aj, 'storedOr', 'cfg')}
         let pageGen = 0, human = null, humanKey = null, bandRun = 0, cursor = 0, positions = [{fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'}];
         const humanCache = new Map(), bandCache = new Map(); let humanChain = Promise.resolve();
         function syncBandRow() {} function renderHumanLines() {} function render() {} function renderBands() {} function renderArrows() {} function status() {}
@@ -2081,7 +2081,7 @@ globalThis.largeBoardTable = () => {
     const store = {an_variant: '"chess"', an_human: '"maia3"', an_band: '"1500"', an_game: ''};
     const c = vm.createContext({store, log: [], land: null, BAND_MULTIPV: 12});
     vm.runInContext(`const MephistoConfig = {get: (k) => store[k]}; const CFG = {an_band: '1500', an_variant: 'chess'};
-        ${fn('function cfg(key)')}
+        ${decls(aj, 'storedOr', 'cfg')}
         let pageGen = 0, human = null, humanKey = null, humanChain = Promise.resolve();
         function engineOpts() { return {}; }
         ${fn('function leftDuringLoad(')}
@@ -3192,7 +3192,7 @@ globalThis.largeBoardTable = () => {
         setTimeout: () => 0,
     });
     vm.runInContext(`const tr = (key, dflt, vars) => MephistoI18n.t(key, dflt, vars);\n`
-        + decls(aj, 'numText', 'exportBandTable', 'exportPosition'), c);
+        + decls(aj, 'numText', 'exportBandTable', 'saveBlob', 'exportPosition'), c);
     {
         // numText: the page's language when MephistoI18n is loaded, plain toFixed when it is not (the logic tests)
         const n1 = vm.runInContext(decls(aj, 'numText') + '\nnumText(41.25, 1)', vm.createContext({}));

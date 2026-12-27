@@ -71,7 +71,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         once(pred) { return new Promise(r => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); r(m); } }; this.listeners.push(f); }); }
     }
     w.MephistoEngines = {...w.MephistoEngines, WasmEngine: Fairy, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
-    const shared = 'showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame, $, tr, esc, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows';
+    const shared = 'showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame, $, esc, storedOr, setCfg, saveBlob, inlineText, inlineImage, tr, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows';
     vm.runInContext(`var {${shared}} = (() => { ${largeBoardSource()}; return {${shared}}; })();`, w);
     vm.runInContext(`(() => { ${source('src/options/util/rows.js').replace('export function', 'function')}\nbuildRows(document); })()`, w);   // as options.js does with every page
     vm.runInContext(source('src/i18n/i18n.js'), w);
@@ -79,7 +79,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
     // the real base class; only what the store would fill in is left out
     vm.runInContext(moduleBody(source('src/options/util/SettingsPage.js')).body.replace('export class SettingsPage', 'var SettingsPage = class'), w);
     vm.runInContext('Object.assign(SettingsPage.prototype, {registerFormElement() {}, pullConfigValues() {}, wireFilter() {}});', w);
-    vm.runInContext(moduleBody(ANALYSIS_FILES.slice(1).map(f => source(f)).join('\n')).body, w);
+    vm.runInContext(moduleBody(ANALYSIS_FILES.slice(2).map(f => source(f)).join('\n')).body, w);
     const run = (code) => vm.runInContext(code, w);
     const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
     const page = {leave: () => visiting.abort(), w, P, log, built, run, settle, $: (id) => P.byId[id],

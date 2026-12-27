@@ -1,7 +1,8 @@
 // Game Review: the report as a file - HTML page, annotated PGN, picture - and its way to lichess.
 // It draws the page's own board and graph again for the copy, so it takes those functions from review.js, which
 // loads this file: they are only there once the page runs, so nothing here may use them while it loads.
-import {tr, esc, lossNum, CLASS_COLOUR, CLASS_LABEL, shownClass, shownLabel, playerName, playerLine, moveLabel, uciToSan} from "./review-util.js";
+import {esc, saveBlob, inlineText, inlineImage} from "../../util/page.js";
+import {tr, lossNum, CLASS_COLOUR, CLASS_LABEL, shownClass, shownLabel, playerName, playerLine, moveLabel, uciToSan} from "./review-util.js";
 import {statusLine, paintPly, buildGraphSvg, buildClockSvg, clockMoves, graphCps, retry, paintRetry} from "./review.js";
 
 const Core = self.MephistoReviewCore;
@@ -52,28 +53,6 @@ function exportCss(sheets) {
     const css = sheets.join('\n');
     const dark = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/html\.dark[^{}]*\{[^{}]*\}/g) || [];
     return `${css}${EXPORT_RESET}\n@media (prefers-color-scheme: dark) {\n${dark.join('\n').replaceAll('html.dark', 'html:root')}\n}`;
-}
-
-async function inlineText(path) {
-    try {
-        const r = await fetch(chrome.runtime.getURL(path.replace(/^\//, '')));
-        return r.ok ? await r.text() : '';
-    } catch (e) {
-        return '';
-    }
-}
-
-async function inlineImage(url) {
-    try {
-        const r = await fetch(url);
-        if (!r.ok) return null;
-        const buf = new Uint8Array(await r.arrayBuffer());
-        let bin = '';
-        for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
-        return `data:${r.headers.get('content-type') || 'image/png'};base64,${btoa(bin)}`;
-    } catch (e) {
-        return null;
-    }
 }
 
 // The full move table, a click away on the page but not in a file. Eval is White's view of the position
@@ -178,15 +157,6 @@ function fileStem() {
     const t = report.game.tags || {};
     const safe = (s) => s.replace(/[^\p{L}\p{M}\p{N}_]+/gu, '_');
     return `review-${safe(t.White || 'white')}-vs-${safe(t.Black || 'black')}`;
-}
-
-function saveBlob(blob, name) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 function shareNote(text, bad) { statusLine('rv_share_status', text, bad); }
@@ -402,4 +372,4 @@ async function saveCard() {
     } catch (e) { shareNote(tr('rv.image_draw_failed', 'Could not draw the image: {e}', {e: e.message || e}), true); }
 }
 
-export {saveBlob, exportHtml, copyPgn, savePgn, sendToLichess, copyCard, saveCard};
+export {exportHtml, copyPgn, savePgn, sendToLichess, copyCard, saveCard};

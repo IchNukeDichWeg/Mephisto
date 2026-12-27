@@ -35,7 +35,7 @@ function boot(stored = {}, page = 'general') {
         vm.runInContext(read(f), c, {filename: f});
     const own = page === 'general' ? generalSource() : ['color-rows.js', 'board-preview.js', page + '.js'].map(f => read(at + f)).join('\n');
     vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/rows.js'))}\nglobalThis.buildRows = buildRows; buildRows(document);\n})();`, c, {filename: 'rows.js'});
-    const util = ['limits', 'contents', 'FormElement', 'settings-filter', 'SettingsPage'].map(f => strip(read(`src/options/util/${f}.js`))).join('\n');
+    const util = ['limits', 'contents', 'FormElement', 'settings-filter', 'page', 'SettingsPage'].map(f => strip(read(`src/options/util/${f}.js`))).join('\n');
     vm.runInContext(`(() => { 'use strict';\n${util}\n(() => {\n${strip(moduleBody(own).body)}\n})();\n})();`,
         c, {filename: 'general.js'});
     return {P, win, c, chrome, warned, store};
