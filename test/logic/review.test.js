@@ -4766,7 +4766,14 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     // two 20px player strips, two 6px row gaps, the nav row's 10px margin and 30px buttons
     ok('SHOT-REVIEW-1: the board track is capped by the window height, with room for the strips, the nav row (92px) and the names (108px)',
        /^34px minmax\(300px, var\(--rv-board-cap\)\) minmax\(290px, 1fr\)$/.test(cols.trim()) && +cap >= 200, [cols, cap]);
-    ok('SHOT-REVIEW-1: ...the export lifts the cap to the board it carries', /\.rv-boardrow \{ --rv-board-cap: max-content; \}/.test(declSrc(rsrc, 'EXPORT_RESET'))); }
+    // the file's board follows its column: every pixel size chessboard.js wrote into the clone is overruled
+    const file = declSrc(rsrc, 'EXPORT_RESET').replace(/\/\*[\s\S]*?\*\//g, '');
+    ok('SHOT-REVIEW-1: ...the export caps the board by itself and fits it into the column, so a phone does not scroll sideways',
+       /\.rv-boardrow \{ --rv-board-cap: \d+px; \}/.test(file) && !/max-content/.test(file)
+       && ['.mp-board, .mp-board > div', '.mp-board .square-55d63', '.mp-board img', '.mp-arrows'].every(sel => {
+           const rule = file.slice(file.indexOf('\n  ' + sel + ' {')).split('}')[0];
+           return / width: [^;]*!important/.test(rule) && /height: [^;]*!important/.test(rule); }), file);
+    ok('...and the move table scrolls in its own box, reached with the keyboard', /<div class="rv-table-box" tabindex="0"[^>]*><table class="rv-table">/.test(declSrc(rsrc, 'exportMoveTable')) && /\.rv-table-box \{ overflow-x: auto; \}/.test(css)); }
 // ---- audit 3.1.343 SHOT-REVIEW-10: the player-colour dots and the title badge read in both themes ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
@@ -5729,7 +5736,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         // the viewBox's height, so they scale evenly; the page's own pixel box under preserveAspectRatio="none" stretched them
         const ex = declSrc(rj, 'exportDocument');
         ok('SHOT-REVIEW-14: the export redraws the graph and clock on its own canvas',
-           /buildGraphSvg\(true, EXPORT_GRAPH\)/.test(ex) && /buildClockSvg\(EXPORT_CLOCK\)/.test(ex));
+           /buildGraphSvg\(true, EXPORT_GRAPH\)/.test(ex) && /buildClockSvg\(EXPORT_CLOCK\) \+ buildClockSvg\(EXPORT_CLOCK_NARROW\)/.test(ex));
         ok('SHOT-REVIEW-14: ...and lays them out in flow with an automatic height',
            /#rv_graph svg, \.rv-clock svg \{ position: static; height: auto; \}/.test(reset) && /\.rv-clock \{[^}]*height: auto/.test(reset));
         const ctx = vm.createContext({Math, report: {positions: [{lines: [{cp: 0}]}, {lines: [{cp: 50}]}], moves: [], phases: {}},

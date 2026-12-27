@@ -14,7 +14,8 @@ const {scoreText} = Core;
 
 // The export's graph and clock canvas, about as wide as the columns they stand in at a 1440px window and scaled
 // evenly to them (EXPORT_RESET): so the 11px labels stay readable.
-const EXPORT_GRAPH = {w: 380, h: 100}, EXPORT_CLOCK = {w: 800, h: 56};
+// The clock has a second canvas for a narrow window, where the labels of the wide one came out 5px high.
+const EXPORT_GRAPH = {w: 380, h: 100}, EXPORT_CLOCK = {w: 800, h: 56}, EXPORT_CLOCK_NARROW = {w: 360, h: 56};
 
 const EXPORT_CSS = ['/src/theme.css', '/src/ui/base.css', '/src/options/options.css', '/src/options/pages/review/review.css',
                     '/lib/chessboard/chessboard.min.css'];
@@ -29,13 +30,16 @@ const EXPORT_RESET = `
   /* The arrows' text stays: the only text in that SVG is rankTag's rank digit, and hiding it (a rule
      older than the digits) exported a blank green disc on every engine arrow. */
   .rv-nav { display: none; }
-  /* The board carries its own pixel size from the page it was cloned from, so the 1:1 wrapper must
-     shrink to it. Left at a 1:1 ratio on a full-width column it became a 900px-tall box with a
-     350px board sitting at the top of it. */
-  .mp-board-wrap { width: max-content; aspect-ratio: auto; }
-  /* and its column takes that size: the page's cap follows the page's window height, not the file's */
-  .rv-boardrow { --rv-board-cap: max-content; }
-  .mp-board { width: auto; height: auto; }
+  /* The board carries the pixel size it had on the page in every square's style, and nothing in a file sizes
+     it again: one exported at 1440px was 350px too wide for a phone. Here the squares are eighths of the
+     column. The page's cap follows the page's window height, which says nothing about the file's. */
+  .rv-boardrow { --rv-board-cap: 640px; }
+  .mp-board-wrap { aspect-ratio: auto; }
+  .mp-board, .mp-board > div { width: auto !important; height: auto !important; }
+  .mp-board > div > div { display: flex; }
+  .mp-board .square-55d63 { width: 12.5% !important; height: auto !important; aspect-ratio: 1; }
+  .mp-board img { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+  .mp-arrows { width: calc(100% - 4px) !important; height: calc(100% - 4px) !important; }   /* the board's 2px border */
   #rv_graph svg, .rv-mcell { cursor: default; }
   .rv-mcell:hover { background: none; }
   .rv-moves { max-height: none; }
@@ -45,6 +49,8 @@ const EXPORT_RESET = `
   #rv_graph { flex: 0 0 auto; height: auto; }
   #rv_graph svg, .rv-clock svg { position: static; height: auto; }
   .rv-clock { flex: 0 0 auto; height: auto; }
+  .rv-clock svg + svg { display: none; }
+  @media (max-width: 1100px) { .rv-clock svg { display: none; } .rv-clock svg + svg { display: block; } }
 `;
 
 // The sheets as one text. The page follows a class on <html>; a file follows whoever opens it, so every dark
@@ -74,10 +80,10 @@ function exportMoveTable() {
         <td lang="en">${esc(Core.phaseOf(m.ply, report.phases || {}))}</td>
     </tr>`).join('\n');
     return `<section class="set-sec"><h2 class="set-h" lang="en">Every move</h2>
-      <table class="rv-table"><thead lang="en"><tr>
+      <div class="rv-table-box" tabindex="0" role="region" aria-label="Every move"><table class="rv-table"><thead lang="en"><tr>
         <th>Move</th><th>Quality</th><th>Eval</th><th>Lost (cp)</th><th>Rank</th><th>Time (s)</th>
         <th>Engine</th><th>Human model</th><th>Phase</th>
-      </tr></thead><tbody>${rows}</tbody></table></section>`;
+      </tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 async function exportHtml(btn) {
@@ -108,7 +114,7 @@ async function exportDocument() {
     // the page's graph and clock are drawn to its own pixel box; the file's column is another size
     const graph = wrap.querySelector('#rv_graph'), clock = wrap.querySelector('#rv_clock');
     if (graph) graph.innerHTML = buildGraphSvg(true, EXPORT_GRAPH);
-    if (clock && clockMoves().length) clock.innerHTML = buildClockSvg(EXPORT_CLOCK);
+    if (clock && clockMoves().length) clock.innerHTML = buildClockSvg(EXPORT_CLOCK) + buildClockSvg(EXPORT_CLOCK_NARROW);
     if (retry) paintRetry(); else paintPly(wasAt);
     // Hidden on screen means not part of this report: hidden blocks still hold the last review's markup.
     wrap.querySelectorAll('.hidden').forEach(el => el.remove());
