@@ -8,7 +8,7 @@ const {hz_exposure, hz_hangs, HZ_MATCH_LABEL, hz_type_classifier,
     HZ_SHALLOW_DEPTH, hz_hidden_of, HZ_ERR_MARK, hz_seeded, hz_human_error_pick} = self.MephistoParts.humanize;
 
 const {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result, material_balance,
-    square_control, pv_moves, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT, piece_count,
+    square_control, pv_moves, is_uci, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT, piece_count,
     puzzle_key, pgn_san_tokens, rotate_fen_180, rotate_square_180, expand_placement, apply_page_counters,
     accuracy_from_drop, win_percent, contrast_hex, arrow_badge_ink} = self.MephistoParts.chess;
 
@@ -1903,7 +1903,7 @@ function on_engine_error(message) {
 // Is this move possible in the held position? chess.js THROWS on an illegal move. Unparseable counts as
 // legal: this catches a stale engine, it is not a second rules check.
 function move_possible_here(fen, uci) {
-    if (!fen || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci || '')) return true;
+    if (!fen || !is_uci(uci)) return true;
     return chess_memoized(`pos|${config.variant}|${fen}|${uci}`, () => {
         try {
             const c = new Chess(config.variant, fen);
@@ -2263,9 +2263,8 @@ function update_eval_bar(line, force = false) {
         frac = (line.mate === 0) ? ((turn === 'w') ? 0 : 1) : ((line.mate > 0) ? 1 : 0);
     } else {
         // a one-pass net's number is already an expected score: the bar shows it as is
-        const winning_chance = one_pass ? 2 * one_pass_expected(line.score) - 1
-            : 2 / (1 + Math.exp(-0.00368 * line.score)) - 1; // lichess curve, cp -> [-1,1]
-        frac = Math.max(0.03, Math.min(0.97, 0.5 + winning_chance / 2));
+        const share = one_pass ? one_pass_expected(line.score) : win_percent(line.score) / 100;
+        frac = Math.max(0.03, Math.min(0.97, share));
     }
     set_eval_bar_fill(bar, frac); // the TEXT eval stays white-relative
     // one history entry per position (a re-analysis overwrites, the panel re-evaluates constantly)
@@ -2888,7 +2887,7 @@ function premove_cert_prev() { return premove_cert_last() - 1; }
 function premove_certified(line) {
     if (!line) return false;
     // a line with no reply never certifies (Maia's one-move pv; consumers assume line.reply is playable)
-    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(line.reply ?? '')) return false;
+    if (!is_uci(line.reply)) return false;
     // Maia second inference: no depth window to stabilize; all safety is premove_is_safe's
     if (line.maia2) return true;
     // The opponent's ONLY legal move is a rules fact, so the pair needn't be stable, but our reply is a
@@ -2923,7 +2922,7 @@ function premove_reply_playable(fen, uci) {
             return !!chess.moveUci(uci);
         } catch (e) { return false; }
     }
-    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci ?? '')) return false;
+    if (!is_uci(uci)) return false;
     try {
         const chess = new Chess(config.variant, fen);
         const our = (our_side() === 'white') ? 'w' : 'b';
@@ -3104,7 +3103,7 @@ function pv_walk_moves(fen, pv, maxPlies) {
         try {
             const c = new Chess(config.variant, fen);
             for (const [ply, uci] of moves.entries()) {
-                if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) break;
+                if (!is_uci(uci)) break;
                 c.moveUci(uci); // throws where the line breaks
                 out.push({uci, ply});
             }
@@ -3307,7 +3306,7 @@ function tablebase_pick(fen) {
     if (tablebase_data.source === 'local' && moves.some(m => m.dtz == null && m.dtm == null)
         && !top?.checkmate && tablebase_data.category !== 'draw') return null;
     const best = top?.uci;
-    return /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best ?? '') ? best : null;
+    return is_uci(best) ? best : null;
 }
 
 // amber: no engine line, book, threat or PV-walk colour, so it never reads as an engine-ranked line
@@ -3432,7 +3431,7 @@ function try_puzzle_capture(fen) {
     if (!hit?.line) return false;
     const map = puzzle_expand(fen, hit.line);
     // a line that does not fit the board gives no move for it: no answer
-    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(map.get(puzzle_key(fen)) ?? '')) return false;
+    if (!is_uci(map.get(puzzle_key(fen)))) return false;
     puzzle_solutions = map;
     // the publisher's rating rides with the captured line, shown like a database one
     puzzle_rating = (typeof hit.rating === 'number' && hit.rating > 0) ? hit.rating : null;
@@ -3521,7 +3520,7 @@ function puzzle_in_line(fen) {
 function puzzle_pick(fen) {
     if (!puzzle_db_enabled()) return null;
     const uci = puzzle_solutions?.get(puzzle_key(fen));
-    return /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci ?? '') ? uci : null;
+    return is_uci(uci) ? uci : null;
 }
 
 // Play the known move NOW, without the engine: the whole solution is known, and hanging it off the
@@ -4850,7 +4849,7 @@ function tablebase_reason(fen, uci) {
 
 function move_reason(fen, uci) {
     if (!config.move_reason) return '';
-    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci ?? '')) return '';
+    if (!is_uci(uci)) return '';
     try {
         const before = new Chess(config.variant, fen);
         const from = uci.slice(0, 2), to = uci.slice(2, 4);
@@ -5862,7 +5861,7 @@ function opp_alert_on_new_pos(newFen) {
 
 // UCI -> SAN in the position it was played from; falls back to the raw UCI if chess.js can't parse.
 function uci_to_san(fen, uci) {
-    if (!fen || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci ?? '')) return uci || '';
+    if (!fen || !is_uci(uci)) return uci || '';
     try {
         return new Chess(config.variant, fen).moveUci(uci).san;
     } catch (e) { return uci; }
@@ -6751,7 +6750,7 @@ function refutation_arrows() {
 function last_move_badge() {
     const moves = (premove_tracker.moves || '').trim().split(/\s+/), uci = moves[moves.length - 1];
     const C = self.MephistoClassify;
-    if (!C || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return null;   // drops and 4pc moves
+    if (!C || !is_uci(uci)) return null;   // drops and 4pc moves
     const klass = classify_history()[moves.length - 1];
     // the per-class filter: null means everything
     if (!klass || (config.live_classify_which && !config.live_classify_which.includes(klass))) return null;
@@ -6989,7 +6988,7 @@ function request_threat_human(fen, best) {
     last_eval.human_ask = last_eval.humanReply = null;
     if (!config.threat_analysis || !config.threat_human) return;
     if (config.variant && config.variant !== 'chess') return;    // the nets know one game
-    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best || '')) return;
+    if (!is_uci(best)) return;
     let fenAfter;
     try {
         const c = new Chess(config.variant, fen);
@@ -7659,8 +7658,7 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
         if (res.error) throw err_fail('MPH-E06', null, res.error);
         // a third party's text is not a move until it reads as UCI: it goes into the readout's innerHTML,
         // in the site's page. These providers play standard chess.
-        const uci_ok = (m) => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(String(m));
-        if (!uci_ok(res.bestmove) || !(res.lines || []).every(l => pv_moves(l?.pv).every(uci_ok))) {
+        if (!is_uci(res.bestmove) || !(res.lines || []).every(l => pv_moves(l?.pv).every(is_uci))) {
             throw err_fail('MPH-E06', null, 'the cloud engine answered with something that is not a move');
         }
         return res;

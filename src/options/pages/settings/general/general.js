@@ -12,9 +12,8 @@ const {t, count: groupDigits} = MephistoI18n;
 // What a move losing `lossCp` from an equal position is worth, with lila's WinPercent.scala (PR #11148)
 // and AccuracyPercent.scala: 110cp = 10% win-drop, 230cp = 20%, 377cp = 30%, where the defaults sit.
 function moveQuality(lossCp) {
-    const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
-    const drop = 50 - winPct(-lossCp); // our win% after a move that loses this much, from equal
-    return {acc: self.MephistoClassify.moveAccuracy(50, 50 - drop), drop};
+    const {winPercent, moveAccuracy} = self.MephistoClassify, after = winPercent(-lossCp);
+    return {acc: moveAccuracy(50, after), drop: 50 - after};
 }
 
 // the Accuracy column's "88% acc · 12% drop": a translated template, so word order, the % position (tr "%88")

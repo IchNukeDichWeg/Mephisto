@@ -13805,7 +13805,7 @@ const G1 = (() => {
             var threat_human_elo = () => 1500, notate = (f, m) => m, i18n = (k, d, v) => String(d).replace(/\\{(\\w+)\\}/g, (m, x) => (v && x in v ? v[x] : m));
             var reply = null, human_probs = async () => { asked++; return reply ? reply(asked) : LIST; }, draw_moves = () => {}, apply_engine_strength_key = () => {};
             var update_line_height = () => {}, abandon_search = () => {}, ensure_classifier = () => {}, mark_config_resync = () => {};`, {line, extras});
-        c.MephistoParts = {};
+        c.MephistoParts = {chess: c};
         run(c, fs.readFileSync(ROOT + '/src/popup/second-opinion.js', 'utf8'));
         run(c, `var {request_second_opinion, second_opinion_rating_changed, second_opinion_label} = MephistoParts.secondOpinion(self);`);
         run(c, `update_best_move(() => 'Best move is e4')`);

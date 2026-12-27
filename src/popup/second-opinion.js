@@ -3,6 +3,7 @@
 // calls this with its `popup` object (the panel state it reads, live) and takes what it returns.
 self.MephistoParts.secondOpinion = function (popup) {
 
+const {is_uci} = self.MephistoParts.chess;
 const {threat_human_elo, human_probs, update_best_move, draw_moves, notate, i18n} = popup;
 
 // SECOND OPINION: what a human of the chosen rating plays here; where it parts from the engine is where a
@@ -11,7 +12,7 @@ const SECOND_OPINION_LOW = 0.10;   // the engine's move played under 10% of the 
 function request_second_opinion(fen, best) {
     if (!popup.config.second_opinion) return;
     if (popup.config.variant && popup.config.variant !== 'chess') return;   // the nets know one game
-    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best || '')) return;
+    if (!is_uci(best)) return;
     // latched on last_eval: a rebuild re-pushes the same fen and drops the answer, which must ask again
     const at = popup.last_eval;
     if (at.secondOpinionAt === fen) return;

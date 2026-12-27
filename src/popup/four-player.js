@@ -4,6 +4,7 @@
 self.MephistoParts.fourPlayer = function (popup) {
 
 const {FOURPC_ENGINES, DEFAULT_ENGINE} = MephistoConfig;
+const {win_percent} = self.MephistoParts.chess;
 const {IS_CONTENT_SCRIPT, stored_engine, send_to_active_tab, fresh_timing, line_color,
     pawns_text, i18n, request_clear_hint, clear_idle_reason, set_detection_status, update_best_move,
     request_remote_configure, update_evaluation, toggle_calculating, native_send, format_nps, request_draw_hint,
@@ -156,8 +157,7 @@ function update_eval_bar_4pc(line, flip, ourSeat) {
     if ('mate' in line) {
         frac = (flip * line.mate >= 0) ? 1 : 0;
     } else {
-        const wc = 2 / (1 + Math.exp(-0.00368 * flip * line.score)) - 1;  // same lichess curve
-        frac = Math.max(0.03, Math.min(0.97, 0.5 + wc / 2));
+        frac = Math.max(0.03, Math.min(0.97, win_percent(flip * line.score) / 100));
     }
     wrap.style.background = FOURPC_TEAM_COLOR[1 - ourTeam];   // the other team fills the rest
     fill.style.background = FOURPC_TEAM_COLOR[ourTeam];

@@ -14,8 +14,9 @@ function flip_fen_turn(fen) {
 
 // ONE REPLAY PER POSITION, NOT PER ENGINE LINE: these chess.js helpers are pure in (variant, fen, moves) but
 // were called on every info line. Measured on a real MultiPV-3 depth 1-20 stream: 20.2 -> 9.2 ms per search.
-const chess_memo = new LRU(512);
+let chess_memo = null;   // made on first use: this file loads without lru.js
 function chess_memoized(key, compute) {
+    chess_memo ||= new LRU(512);
     const hit = chess_memo.get(key);
     if (hit !== undefined) return hit;
     const v = compute();
@@ -156,6 +157,11 @@ function pv_moves(pv) {
     return Array.isArray(pv) ? pv.map(String) : (pv || '').split(' ');
 }
 
+// A move of a two-player game as engines write it, e2e4 or e7e8q; a Crazyhouse drop and "(none)" are not
+function is_uci(move) {
+    return /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move);
+}
+
 // A second opinion where the page publishes one: scraping bugs give a wrong but LEGAL position (missing ep
 // square, castling rights, a torn read) that only an independent source exposes. Read straight from the
 // page DOM, best-effort, warn-only. Placement only: counters and side-to-move legitimately differ.
@@ -274,6 +280,7 @@ function accuracy_from_drop(drop) {
     return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * Math.max(0, drop)) - 3.1669 + 1));
 }
 
+// Lichess's win% curve (WinPercent.scala)
 function win_percent(cp) {
     return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
@@ -303,7 +310,7 @@ function arrow_badge_ink(fill) {
 }
 
 self.MephistoParts.chess = {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result,
-    material_balance, square_control, pv_moves, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT,
+    material_balance, square_control, pv_moves, is_uci, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT,
     piece_count, puzzle_key, pgn_san_tokens, rotate_fen_180, rotate_square_180, expand_placement,
     apply_page_counters, accuracy_from_drop, win_percent, contrast_hex, arrow_badge_ink};
 })();
