@@ -2460,9 +2460,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const rules = (text) => [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*html(?:\.dark|:root)[^{}]*)\{([^{}]*)\}/g)].map(m => [m[1].trim().replace(/html(\.dark|:root)/g, 'H'), m[2].trim()]);
     const page = rules(sheets.join('\n'));
     eq('an exported report has every dark rule of the page, in the same order', rules(block), page);
-    ok('...the 13 verdicts, the error line, the title badge and the page colours among them',
-       page.length > 20 && kinds.every(([k]) => new RegExp(`html:root \\.rv-c-${k}\\s+\\{ --rv-c: #\\w+; --rv-t: #`).test(block)) && /html:root \.rv-status\.rv-bad \{/.test(block)
-       && /html:root \.rv-player \.rv-p-title \{ color: #c9a227; \}/.test(block) && /html:root[^{]*\{[^}]*--mp-bg:\s*#16171b/.test(block), page.length); }
+    ok('...the 13 verdicts and the page colours among them',
+       page.length > 14 && kinds.every(([k]) => new RegExp(`html:root \\.rv-c-${k}\\s+\\{ --rv-c: #\\w+; --rv-t: #`).test(block))
+       && /html:root[^{]*\{[^}]*--mp-bg:\s*#16171b/.test(block), page.length); }
 // ---- audit 3.1.333 REVIEW-11/12/13: move count, think-time label, the rating a borrowed Maia gets back ----
 {
     const rsrc = reviewSource();
@@ -4733,10 +4733,11 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const rules = ['.rv-kv b', '.rv-key b', '.rv-key-retry', '.rv-detail .rv-klass', '.rv-line .rv-score', '.rv-table td b'];
     const bad = rules.filter(sel => { const i = css.indexOf(sel + ' {'); return i < 0 || !/color: var\(--rv-t\b/.test(css.slice(i, css.indexOf('}', i))); });
     ok('SHOT-REVIEW-9: ...the text rules read --rv-t, not the fill --rv-c', !bad.length, bad);
-    const fl = (sel) => (new RegExp(sel.replace(/\./g, '\\.') + '\\s*\\{ color: (#[0-9a-f]{6})').exec(css) || [])[1] || '#ffffff';
-    const flags = [[fl('.rv-ev-notable'), '#f7f8f9'], [fl('.rv-ev-high'), '#f7f8f9'], [fl('html.dark .rv-ev-strong'), '#1c1e22'],
-                   [fl('html.dark .rv-status.rv-bad'), '#16171b']].map(([c, bg]) => +ratio(c, bg).toFixed(2));
-    ok('SHOT-REVIEW-9: ...the fair-play flags and the dark error line are 4.5:1 or more too', flags.every(r => r >= 4.5), flags); }
+    const {light: L, dark: D} = theme();
+    const fl = (sel, t = {}) => { const c = (new RegExp(sel.replace(/\./g, '\\.') + '\\s*\\{ color: (#[0-9a-f]{6}|var\\(--mp-(\\w+)\\))').exec(css) || []); return t[c[2]] || c[1] || '#808080'; };
+    const flags = [[L, ''], [D, 'html.dark ']].flatMap(([t, pre]) => [[fl('.rv-ev-notable', t), t.raised], [fl(pre + '.rv-ev-high', t), t.raised],
+                   [fl('.rv-ev-strong', t), t.raised], [fl('.rv-status.rv-bad', t), t.bg]]).map(([c, bg]) => +ratio(c, bg).toFixed(2));
+    ok('SHOT-REVIEW-9: ...the fair-play flags and the error line are 4.5:1 or more too', flags.length === 8 && flags.every(r => r >= 4.5), flags); }
 // ---- audit 3.1.343 SHOT-REVIEW-5: each report grid collapses before its track minimums outgrow the column ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
@@ -4771,9 +4772,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const rsrc = reviewSource();
     const rule = (src, sel) => { const i = src.indexOf('\n' + sel + ' {'); return i < 0 ? '' : src.slice(i, src.indexOf('}', i)); };
-    const colour = (src, sel) => (/(?:^|[;{\s])color:\s*(#[0-9a-f]{6})/.exec(rule(src, sel)) || [])[1] || '#ffffff';
     const {light, dark} = theme();
-    const tL = colour(css, '.rv-player .rv-p-title'), tD = colour(css, 'html.dark .rv-player .rv-p-title');
+    const badge = (/color: var\(--mp-([\w-]+)\)/.exec(rule(css, '.rv-player .rv-p-title')) || [])[1], [tL, tD] = [light[badge], dark[badge]];
     ok('SHOT-REVIEW-10: the title badge is 4.5:1 or more on the light page and the dark one',
        contrast(tL, light.bg) >= 4.5 && contrast(tD, dark.bg) >= 4.5, [tL, tD]);
     const ring = (/border:\s*1px solid var\(--([\w-]+)\)/.exec(rule(css, '.rv-player .rv-p-dot')) || [])[1];
