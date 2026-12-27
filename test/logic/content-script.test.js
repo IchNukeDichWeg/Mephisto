@@ -4697,16 +4697,63 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
             chrome: {runtime: {sendMessage: (m) => { if (m.getPanelAssets) { log.push(Number.isFinite(m.getPanelAssets.askedAt) ? 'assets asked' : 'assets asked, no time'); return Promise.resolve({html: '<div></div>'}); } }}},
             overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
             defaultPanelTop: () => 4, readOverlayBox: () => { log.push('build'); throw STOP; }});
-        vm.runInContext('const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 40; let overlayOpenGen = 0;\n' + declsOf(cs, ['uiText', 'loadPanelAssets', 'toggleOverlay']), c);
+        vm.runInContext('const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 40; let overlayOpenGen = 0;\n' + declsOf(cs, ['uiText', 'panelLoad', 'loadPanelScripts', 'loadPanelAssets', 'toggleOverlay']), c);
         try { await vm.runInContext('toggleOverlay()', c); } catch (e) { if (e !== STOP) throw e; }
         return log.join(',');
     };
     (async () => {
         const slow = await run(15), hung = await run(null);
-        ok('CONTENT1-VIS-17: the locale and the pieces are asked for before the assets, and the panel is built once the locale is in',
-           slow === 'lang asked,pieces asked,assets asked,lang in,build', slow);
-        ok('CONTENT1-VIS-17: a locale that never answers costs the cap, never the panel', hung === 'lang asked,pieces asked,assets asked,build', hung);
+        ok('CONTENT1-VIS-17: the locale and the pieces are asked for beside the assets, and the panel is built once the locale is in',
+           slow === 'assets asked,lang asked,pieces asked,lang in,build', slow);
+        ok('CONTENT1-VIS-17: a locale that never answers costs the cap, never the panel', hung === 'assets asked,lang asked,pieces asked,build', hung);
     })().catch(e => { fails++; console.log('FAIL CONTENT1-VIS-17 checks threw: ' + (e && e.stack || e)); });
+}
+
+// ---- the panel's scripts are put into the page when a panel first opens there ----
+{
+    const cs = contentSource(), STOP = new Error('built');
+    const page = () => {
+        const asks = [], built = [], failed = [];
+        class El { constructor() { this.style = {}; this.isConnected = true; } remove() { this.isConnected = false; } appendChild() {} }
+        const c = vm.createContext({console, Date, clearTimeout, Promise, Error, setTimeout: (f, ms) => setTimeout(f, ms).unref(),
+            document: {createElement: () => c.shown = new El()}, MephistoConfig: {get: () => 'null'}, self: {},
+            chrome: {runtime: {sendMessage: (m) => new Promise((res, rej) => asks.push({what: Object.keys(m)[0], res, rej}))}},
+            overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
+            placeholderFailed: (el, text) => failed.push(text), defaultPanelTop: () => 4, readOverlayBox: () => { built.push(1); throw STOP; }});
+        vm.runInContext('const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 40; let overlayOpenGen = 0;\n'
+            + declsOf(cs, ['uiText', 'panelLoad', 'loadPanelScripts', 'loadPanelAssets', 'toggleOverlay']), c);
+        const idle = () => new Promise(r => setTimeout(r, 5));
+        return {c, built, failed, idle, open: () => { vm.runInContext('toggleOverlay()', c).catch(e => { if (e !== STOP) failed.push(String(e)); }); return idle(); },
+            asked: () => asks.map(a => a.what), close: () => { c.shown.remove(); vm.runInContext('overlayOpenGen++', c); },
+            answer: async (what, v) => { for (const a of asks) if (a.what === what) a.res(v); await idle(); },
+            scriptsIn: () => { c.self.MephistoPanel = {preloadLanguage() {}, preloadPieces() {}}; }};
+    };
+    const html = {html: '<div></div>'};
+    (async () => {
+        const a = page(); await a.open();
+        eq('PANEL-ASK: the first open asks for the assets and the scripts at the same time', a.asked(), ['getPanelAssets', 'needPanel']);
+        await a.answer('getPanelAssets', html); const early = a.built.length;
+        a.scriptsIn(); await a.answer('needPanel', {ok: true});
+        eq('PANEL-ASK: ...and builds the panel when both are in', [early, a.built.length, a.failed], [0, 1, []]);
+        await a.open(); await a.answer('getPanelAssets', html);
+        eq('PANEL-ASK: the scripts stay: the next open does not ask for them', [a.asked().filter(w => w === 'needPanel').length, a.built.length], [1, 2]);
+
+        const two = page(); await two.open(); two.close(); await two.open();
+        await two.answer('getPanelAssets', html); two.scriptsIn(); await two.answer('needPanel', {ok: true});
+        eq('PANEL-ASK: opened, closed and opened again while they load: asked for once, one panel', [two.asked().filter(w => w === 'needPanel').length, two.built.length, two.failed], [1, 1, []]);
+
+        const shut = page(); await shut.open(); shut.close();
+        await shut.answer('getPanelAssets', html); shut.scriptsIn(); await shut.answer('needPanel', {ok: true});
+        eq('PANEL-ASK: closed while they load: no panel, and no failure', [shut.built.length, shut.failed], [0, []]);
+
+        const no = page(); await no.open(); await no.answer('getPanelAssets', html); await no.answer('needPanel', {error: 'Error: refused'});
+        ok('PANEL-ASK: a refused load says why in the placeholder', no.built.length === 0 && no.failed.length === 1 && no.failed[0].includes('refused'), no.failed);
+        await no.open(); eq('PANEL-ASK: ...and the next open asks again', no.asked().filter(w => w === 'needPanel').length, 2);
+
+        const odd = page(); await odd.open(); await odd.answer('getPanelAssets', html); await odd.answer('needPanel', {ok: true});
+        ok('PANEL-ASK: scripts that ran without giving a panel are a failure too', odd.built.length === 0 && /did not load/.test(odd.failed[0]), odd.failed);
+        ok('PANEL-ASK: a page element named MephistoPanel does not pass for the panel', /^self\.MephistoPanel = null;$/m.test(cs));
+    })().catch(e => { fails++; console.log('FAIL PANEL-ASK checks threw: ' + (e && e.stack || e)); });
 }
 
 // ---- audit 3.1.343 CONTENT1-RARE-11: the content watcher wants the height resizePanelBox sets ----
@@ -4927,7 +4974,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     Object.assign(c, {overlayEl: () => null, notePanelState() {}, closePanel() {}, getOverlayRoot: () => root,
         defaultPanelTop: () => 4, bgLogAlways() {}, loadSiteValues: async () => {}});
     vm.runInContext('let overlayOpenGen = 0;\n' +
-        ['uiText', 'placeholderFailed', 'loadPanelAssets', 'toggleOverlay'].map(n => declSrc(cs, n)).join('\n'), c);
+        ['uiText', 'placeholderFailed', 'panelLoad', 'loadPanelScripts', 'loadPanelAssets', 'toggleOverlay'].map(n => declSrc(cs, n)).join('\n'), c);
     (async () => {
         const run = vm.runInContext('toggleOverlay()', c);
         const ph = root.kids[0];
@@ -4941,6 +4988,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
            && !/could not start/.test(ph.textContent), ph?.textContent);
         // the bad-assets path
         root.kids = [];
+        c.MephistoPanel = {preloadLanguage() {}, preloadPieces() {}};
         c.chrome.runtime.sendMessage = async () => ({error: 'no html'});
         await vm.runInContext('toggleOverlay()', c);
         ok('CONTENT1-VIS-7: the load failure is translated, with and without a reason',
@@ -5034,13 +5082,13 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
             // the cache fills a tick after the assets: the panel must wait for it, not read it empty
             MephistoConfig: {ready: new Promise(r => setTimeout(() => { cacheIn = true; r(); }, 5)),
                              get: (k) => (k === 'compact' && cacheIn ? stored : null)},
-            self: {MephistoPanel: {}},
+            self: {MephistoPanel: {preloadLanguage() {}, preloadPieces() {}}},
             chrome: {runtime: {sendMessage: (m) => m.getPanelAssets ? Promise.resolve({html: '<div></div>'}) : undefined}},
             overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
             defaultPanelTop: () => 4});
         vm.runInContext(`const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 1; let overlayOpenGen = 0; let panelCompact = ${before};\n` +
             'function readOverlayBox() { globalThis.seen = panelCompact; throw globalThis.STOP; }\n' +
-            declsOf(cs, ['uiText', 'loadPanelAssets', 'toggleOverlay']), c);
+            declsOf(cs, ['uiText', 'panelLoad', 'loadPanelScripts', 'loadPanelAssets', 'toggleOverlay']), c);
         c.STOP = STOP;
         try { await vm.runInContext('toggleOverlay()', c); } catch (e) { if (e !== STOP) throw e; }
         seen = c.seen;

@@ -69,11 +69,10 @@ async function runFixture(fixtureUrl, siteName, asserts) {
     const before = results.length;
     // The scripts the manifest actually injects, in the manifest's own order -- read from the
     // manifest rather than listed here, so a new content script cannot silently be missing from
-    // the harness environment. (popup.js is skipped: it is the panel, boots its own UI, and the
-    // scrapers under test never call into it.)
+    // the harness environment.
     const NS = {cache: 'no-store'};   // a cached input makes a green run meaningless
     const manifest = await fetch('/manifest.json', NS).then(r => r.json());
-    const scriptPaths = manifest.content_scripts[0].js.filter(p => !p.endsWith('popup/popup.js'));
+    const scriptPaths = manifest.content_scripts[0].js;
     const [fixture, ...sources] = await Promise.all([
         fetch(fixtureUrl, NS).then(r => r.text()),
         ...scriptPaths.map(p => fetch('/' + p, NS).then(r => r.text())),

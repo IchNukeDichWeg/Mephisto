@@ -1,6 +1,6 @@
 // Logic checks: the service worker and updater.
 // Run alone with: node test/logic/background.test.js
-const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, panelSource, contentSource, workerSource, reviewSource, generalSource, source} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, panelScripts, panelSource, contentSource, workerSource, reviewSource, generalSource, source} = require('./harness');
 const {python} = require('../python');
 const rig = require('../updater-rig');
 // The source of several whole declarations, in source order, as the vm runs them.
@@ -2607,8 +2607,9 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
        (await bad([...need, ['other/x', '1']])) === 'MPH-U11' && (await bad([...need, [P + 'a/../b', '1']])) === 'MPH-U11'
        && (await bad([...need, [P + 'a\\b', '1']])) === 'MPH-U11' && (await bad(need.slice(1))) === 'MPH-U11');
     const real = source('manifest.json').replace(/"version": "[^"]*"/, '"version": "2.0.0"'), m = JSON.parse(real);
-    const loads = [m.background.service_worker, ...m.content_scripts.flatMap(c => c.js)], full = [[P + 'manifest.json', real], ...loads.map(p => [P + p, 'x'])];
-    eq('...with this manifest, an archive lacking any script Chrome loads by it is refused: the worker, the panel, the page script, chess.js',
+    const LIST = 'src/scripts/panel-files.js', loads = [m.background.service_worker, ...m.content_scripts.flatMap(c => c.js), ...panelScripts()];
+    const full = [[P + 'manifest.json', real], [P + LIST, source(LIST)], ...loads.map(p => [P + p, 'x'])];
+    eq('...with this manifest, an archive lacking any script Chrome loads by it is refused: the worker, the page script, chess.js, and the panel\'s by its list',
        [await bad(full), ...await Promise.all([...new Set(loads)].map(p => bad(full.filter(f => f[0] !== P + p))))], [null, ...[...new Set(loads)].map(() => 'MPH-U11')]);
     const withPart = (extra = []) => [[P + 'manifest.json', JSON.stringify({version: '2.0.0', content_scripts: [{js: ['src/popup/part.js', 'src/popup/popup.js']}]})], ...need.slice(1), ...extra];
     ok('G5: readUpdateArchive refuses an archive missing a file its manifest injects (MPH-U11), and takes it with the file',
@@ -3064,6 +3065,21 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     ok('BACKGROUND1-RARE-8: the report labels the cold-start and trace times as UTC',
        /--- worker cold starts, UTC/.test(rep) && /--- last 1 trace lines, UTC ---/.test(rep) && rep.includes('17.12 18:02:11'), rep.split('\n').slice(-6));
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-8 checks threw: ' + (e && e.stack || e)); });
+
+// ==== the panel's scripts go into the document that asked, and into no other ====
+(async () => {
+    const b = workerSource(), from = b.indexOf('chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {');
+    const listener = b.slice(from, b.indexOf('\n});', from) + 4);
+    const run = async (refuse) => {
+        const put = []; let hear;
+        const executeScript = async (o) => { put.push(o); if (refuse) throw new Error(refuse); };
+        new Function('chrome', 'PANEL_FILES', listener)({runtime: {onMessage: {addListener: (f) => { hear = f; }}}, scripting: {executeScript}}, ['a.js', 'b.js']);
+        const sender = {tab: {id: 7}, frameId: 0, documentId: 'D7'};
+        return [await new Promise(res => { if (hear({needPanel: true}, sender, res) !== true) res('the channel was closed'); }), put];
+    };
+    eq('PANEL-ASK: the list goes into the asking document', await run(), [{ok: true}, [{target: {tabId: 7, documentIds: ['D7']}, files: ['a.js', 'b.js']}]]);
+    eq('PANEL-ASK: ...and a refusal is told to the page', (await run('Cannot access contents of the page'))[0], {error: 'Error: Cannot access contents of the page'});
+})().catch(e => { fails++; console.log('FAIL PANEL-ASK checks threw: ' + (e && e.stack || e)); });
 
 // ==== the record of a browser restart is still there after a few minutes of browsing, with the panel's wait in it ====
 (async () => {

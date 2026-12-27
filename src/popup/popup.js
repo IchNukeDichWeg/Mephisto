@@ -1,4 +1,4 @@
-// CLASSIC script, loaded as the toolbar popup page and as a content script (in-page panel). Not a module
+// CLASSIC script, loaded by the toolbar popup page and into a page's content scripts (in-page panel). Not a module
 // (content scripts can't be; a dynamic import leaks the extension id). The IIFE keeps its globals private.
 (function () {
 
@@ -667,8 +667,8 @@ async function initPanel(root, tabId) {
     // FALLBACK poll only: the content-script pushes positions event-driven (MutationObserver);
     // this slow poll just heals a missed push (e.g. a mutation the observer filter skipped).
     request_fen();
-    // All that runs on a clock, for as long as the panel is open (suspend stops it): this script is in every
-    // lichess and chess.com tab, most of them without a panel.
+    // All that runs on a clock, for as long as the panel is open (suspend stops it): this script stays in the tab
+    // after the panel is closed.
     panel_timers.forEach(clearInterval);
     panel_timers = [
         setInterval(() => {

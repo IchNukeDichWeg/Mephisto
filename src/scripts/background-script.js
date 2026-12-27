@@ -20,6 +20,7 @@ importScripts('/src/i18n/i18n.js');
 mark('i18n');
 // The updater only answers "is it set up" and "start it" here: the install needs a page's showDirectoryPicker.
 importScripts('/src/scripts/updater.js');
+importScripts('/src/scripts/panel-files.js');
 mark('updater');
 
 // The browser itself started: its record is kept apart, and written now too, in case a later step hangs.
@@ -181,6 +182,11 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     engineHost.catch(() => { /* the engine asks again and hears why */ });
     notePanelOpen(msg.getPanelAssets.askedAt, built, engineHost);
     return reply(built.then(assets => ({...assets, tabId: sender.tab?.id})));   // the panel talks to its own tab only
+  }
+  // The panel's scripts, into the document that opens a panel: it asks once.
+  if (msg.needPanel) {
+    return reply(chrome.scripting.executeScript({target: {tabId: sender.tab.id, documentIds: [sender.documentId]}, files: PANEL_FILES})
+      .then(() => ({ok: true})));
   }
   // Every lookup about the game or the opponent is fetched HERE, never from the page's isolated
   // world, so the game tab's network log never carries it.
@@ -1453,7 +1459,7 @@ function buildPanelAssets(board) {
 
 async function loadPanelAssets(want) {
   const rawHtml = await text('src/popup/popup.html');
-  // body markup only -- the scripts in <head> already run as content scripts. The popup's early theme
+  // body markup only -- the scripts in <head> come as PANEL_FILES. The popup's early theme
   // tag at the top of <body> goes too: in-page it would never run, and its src would point at the site.
   const body = rawHtml.replace(/[\s\S]*<body[^>]*>/i, '').replace(/<\/body>[\s\S]*/i, '')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>\s*/gi, '');
@@ -2186,7 +2192,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
-// THE PAGE SCRIPTS (1.3 MB) LOAD BY THEMSELVES ON THE CHESS SITES ONLY. A panel can be opened on any page
+// THE PAGE SCRIPTS (0.5 MB) LOAD BY THEMSELVES ON THE CHESS SITES ONLY. A panel can be opened on any page
 // (Manual Mode, Follow Screen): there they are loaded when it is.
 const PAGE_WAIT_MS = 200, PAGE_WAITS = 10;
 // Runs in the tab, once its document is idle.

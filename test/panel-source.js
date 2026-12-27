@@ -21,11 +21,11 @@ const WORKER_FILES = ['src/scripts/background-script.js'];
 const REVIEW_FILES = ['src/options/pages/review/review.js'];
 const ANALYSIS_FILES = ['src/options/pages/analysis/lines.js', 'src/options/pages/analysis/analysis.js'];
 const GENERAL_FILES = ['src/options/pages/settings/general/general.js'];
-// the panel's list is the manifest's
-function panelFiles(root = ROOT) {
-    const manifest = JSON.parse(source('manifest.json', root));
-    return manifest.content_scripts[0].js.filter(p => p.startsWith('src/popup/'));
-}
+// what Chrome puts into every chess page, and what the worker adds there when a panel opens
+const pageScripts = (root = ROOT) => JSON.parse(source('manifest.json', root)).content_scripts[0].js;
+const panelScripts = (root = ROOT) => vm.runInNewContext(source('src/scripts/panel-files.js', root) + '; [...PANEL_FILES]');
+// the panel's own files: two of them serve the page side too, so they are in the manifest's list
+const panelFiles = (root = ROOT) => [...pageScripts(root), ...panelScripts(root)].filter(p => p.startsWith('src/popup/'));
 
 const joined = (files, root = ROOT) => files.map(f => source(f, root)).join('\n');
 const panelSource = (root = ROOT) => joined(panelFiles(root), root);
@@ -130,5 +130,5 @@ function clickWiring(src, id) {
     return declSrc(src, m[1]) + '\n' + lines[0].trim() + '\n';
 }
 
-module.exports = {largeBoardSource, source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, panelFiles, panelSource, contentSource,
+module.exports = {largeBoardSource, source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, pageScripts, panelScripts, panelFiles, panelSource, contentSource,
     workerSource, reviewSource, analysisSource, generalSource, offscreenSource, declSrc, declsOf, methodSrc, clickWiring};

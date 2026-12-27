@@ -186,8 +186,11 @@ const MephistoUpdater = (function () {
         if (manifest.version !== version) {
             throw fail('MPH-U11', null, `the archive says v${manifest.version} but the release says v${version}`);
         }
-        // every script Chrome loads by the manifest: without one of them the extension does not load, or not on a site
-        for (const need of [manifest.background?.service_worker, ...(manifest.content_scripts || []).flatMap(c => c.js || [])].filter(Boolean)) {
+        // every script Chrome loads by the manifest: without one of them the extension does not load, or not on a site;
+        // and the panel's, by the archive's own list (not every version has that file)
+        const panelList = out.find(f => f.path === 'src/scripts/panel-files.js');
+        const panel = panelList ? [...new TextDecoder().decode(panelList.bytes).matchAll(/'([^']+\.js)'/g)].map(m => m[1]) : [];
+        for (const need of [manifest.background?.service_worker, ...(manifest.content_scripts || []).flatMap(c => c.js || []), ...panel].filter(Boolean)) {
             if (!have.has(need)) throw fail('MPH-U11', null, `the archive is missing ${need}`);
         }
         return out;

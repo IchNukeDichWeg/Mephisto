@@ -1,6 +1,6 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
-const {contentSource, fs, vm, ROOT, ok, eq, skip, fakeChrome, suiteSource, declSrc, declsOf, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
+const {contentSource, fs, vm, ROOT, ok, eq, skip, fakeChrome, suiteSource, declSrc, declsOf, methodSrc, panelFiles, pageScripts, panelScripts, panelSource, source, workerSource} = require('./harness');
 const {python} = require('../python');
 // one of the repo's own node scripts, run beside the other checks: a synchronous run holds this shard's event loop,
 // and on a busy machine the child processes of its other blocks are cut off with it
@@ -223,6 +223,7 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
         ['...in the panel', 'src/popup/popup.js', 'function feature_rows() {', 'planted();', 'planted (content script)'],
         ['...in a part of the panel', 'src/popup/playstyle.js', 'self.MephistoParts.playstyle = function (popup) {', 'const f = () => planted;', 'planted (content script)'],
         ['...in the content script', 'src/scripts/content-script.js', 'function pushPosition() {', 'planted();', 'planted (content script)'],
+        ['...a name of the panel\'s scripts, which come later or never', 'src/scripts/content-script.js', 'function pushPosition() {', 'MephistoBoard();', 'MephistoBoard (content script)'],
         ['...in the offscreen page', 'src/offscreen/offscreen.js', null, 'const f = () => planted();', 'planted (offscreen.html)'],
         ['...in a module the offscreen page imports late', 'src/offscreen/maia3.js', null, 'export const f = () => planted();', 'planted (offscreen.html)'],
         ['a page API in the service worker', 'src/scripts/background-script.js', 'function mark(what, at = Date.now()) {', 'document.title = what;', 'document (service worker)'],
@@ -1712,13 +1713,13 @@ console.log(JSON.stringify({on: flags({len: 60, only: ['H30+0', 'T30+0']}), on75
            && d.people['H30+0'] < 0.03 && d.people['T30+0'] < 0.03, d.people);
     }
 })();
-// ---- PANEL-LOAD-1: the panel's files load in the manifest's order and boot the panel's entry point ----
+// ---- PANEL-LOAD-1: the panel's files load in their lists' order and boot the panel's entry point ----
 // popup.js is split into several classic files, each its own IIFE handing its names on through `self`.
-// A file that reads another before that one has loaded throws at load, in every page; this runs the
-// whole content-script list (bar content-script.js itself) in one context with inert stubs to catch it.
+// A file that reads another before that one has loaded throws at load, in every page; this runs the page's
+// scripts (bar content-script.js itself) and then the panel's in one context with inert stubs to catch it.
 {
-    const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
-    const files = man.content_scripts[0].js.filter(f => !f.endsWith('content-script.js'));
+    const files = [...pageScripts().filter(f => !f.endsWith('content-script.js')), ...panelScripts()];
+    let atPage = null;   // what a page without a panel has
     const any = new Proxy(function () {}, {get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : any,
         apply: () => any, construct: () => any});
     const quiet = {log() {}, warn() {}, error() {}, debug() {}, info() {}};
@@ -1732,6 +1733,7 @@ console.log(JSON.stringify({on: flags({len: 60, only: ['H30+0', 'T30+0']}), on75
     // `popup` object: wrap each one to keep what it was handed, for the check below
     const handed = {};
     for (const f of files) {
+        if (f === panelScripts()[0]) atPage = {self: Object.keys(c), parts: Object.keys(c.MephistoParts || {})};
         try { vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f}); }
         catch (e) { failed.push(`${f}: ${e.message}`); break; }
         for (const [k, v] of Object.entries(c.MephistoParts || {})) {
@@ -1740,13 +1742,19 @@ console.log(JSON.stringify({on: flags({len: 60, only: ['H30+0', 'T30+0']}), on75
             }
         }
     }
-    ok('PANEL-LOAD-1: every content-script file loads in manifest order without a throw', failed.length === 0, failed);
+    ok('PANEL-LOAD-1: every file of a page with a panel loads in order without a throw', failed.length === 0, failed);
+    eq('PANEL-LOAD-1: no file is in both lists: a second copy would run over the first', pageScripts().filter(f => panelScripts().includes(f)), []);
+    // A name read off `self` is no undeclared name to the scan. MephistoPanel and the classifier come on demand and are asked for as such.
+    const cs = contentSource().replace(/^\s*\/\/.*$/gm, ''), names = (re) => [...new Set([...cs.matchAll(re)].map(m => m[1]))];
+    const own = names(/^self\.(Mephisto\w+) = /gm).concat('MephistoClassify');
+    eq('PANEL-LOAD-1: content-script.js takes nothing from a file that comes with the panel only',
+       [names(/\bself\.(Mephisto\w+)/g).filter(n => !own.includes(n) && !atPage.self.includes(n)), names(/\bMephistoParts\.(\w+)/g).filter(n => !atPage.parts.includes(n))], [[], []]);
     ok('PANEL-LOAD-1: ...and the panel\'s entry point is there afterwards', typeof c.MephistoPanel?.initPanel === 'function');
     // the toolbar popup loads the same panel files, in the same order, popup.js last
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const inHtml = [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1].startsWith('/') ? m[1].slice(1) : 'src/popup/' + m[1])
         .filter(f => f.startsWith('src/popup/') && f !== 'src/popup/theme-early.js');
-    ok('PANEL-LOAD-1: popup.html loads the manifest\'s panel files in the same order, popup.js last',
+    ok('PANEL-LOAD-1: popup.html loads the same panel files in the same order, popup.js last',
        JSON.stringify(inHtml) === JSON.stringify(panelFiles()) && panelFiles().at(-1) === 'src/popup/popup.js', [inHtml, panelFiles()]);
     // only popup.js waits (defer); a part that waited would run after it
     const waiting = [...html.matchAll(/<script([^>]*)src="([^"]+)"/g)].filter(m => /\b(defer|async)\b/.test(m[1])).map(m => m[2]);

@@ -154,12 +154,14 @@ unzip -l "$OUT/mephisto-$V-update.zip" > "$listing_upd"
 
 # popup.js, content-script.js and chess.js by name: the updaters up to 3.1.353 refuse an archive without them
 need=(manifest.json src/popup/popup.js src/scripts/content-script.js lib/chess.js "$MANIFEST" "$GLUE_LIST" "$GLUE_FILE")
-# ...and every file the manifest injects: the panel is popup.js plus the parts split out of it
+# ...and every file the manifest injects, and the panel's, which the worker injects
 # (read into a variable first: a failure inside a process substitution would not stop the script)
 injected="$(git show "$REF:manifest.json" \
     | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>JSON.parse(s).content_scripts.flatMap(c=>c.js||[]).forEach(f=>console.log(f)))')"
 [ -n "$injected" ] || { echo "!! could not read the content-script list from manifest.json"; exit 1; }
-while IFS= read -r f; do need+=("$f"); done <<< "$injected"
+panel="$(git show "$REF:src/scripts/panel-files.js" | sed -n "s/^ *'\([^']*\.js\)',*$/\1/p")"
+[ -n "$panel" ] || { echo "!! could not read the panel's list from src/scripts/panel-files.js"; exit 1; }
+while IFS= read -r f; do need+=("$f"); done <<< "$injected"$'\n'"$panel"
 for f in "${need[@]}"; do
     grep -Fq "Mephisto-$V/$f" "$listing_upd" \
         || { echo "!! update archive is missing $f -- refusing to ship it"; exit 1; }

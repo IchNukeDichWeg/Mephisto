@@ -734,8 +734,8 @@ function startDragSelect() {
         done();
         if (crop.w < 40 * r || crop.h < 40 * r) return; // a stray click, not a selection
         // Back to the panel to recognise with detection skipped. Only the floating panel shares this
-        // realm; the toolbar popup closes on the click that starts the drag. popup.js is loaded here
-        // as a content script, so MephistoPanel exists unbooted too: its read then ran and was dropped.
+        // realm; the toolbar popup closes on the click that starts the drag. A panel closed before leaves
+        // MephistoPanel here, unbooted: its read would run and be dropped.
         if (self.MephistoPanel?.isBooted?.() && self.MephistoPanel.snapWithCrop) self.MephistoPanel.snapWithCrop(crop);
         else console.warn('Mephisto: drag-select needs the floating panel (the toolbar popup closes when you click the page)');
     });
@@ -1325,8 +1325,20 @@ function makeResizeGrip() {
     return grip;
 }
 
-// The panel's markup and CSS from the worker, once its language and its settings are in too. null when they did
-// not come (the placeholder says why) or the panel was closed meanwhile.
+// The panel's scripts are put into this page when a panel first opens here, and stay. Two opens in a row share one
+// ask: a second popup.js would replace a live panel. Null until then, never a page element of that name.
+self.MephistoPanel = null;
+let panelLoad = null;
+function loadPanelScripts() {
+    if (self.MephistoPanel) return Promise.resolve();
+    panelLoad ??= chrome.runtime.sendMessage({needPanel: true}).then(r => {
+        if (!self.MephistoPanel) throw new Error(r?.error || 'the panel did not load');
+    }).finally(() => { panelLoad = null; });
+    return panelLoad;
+}
+
+// The panel's markup and CSS from the worker, once its scripts, its language and its settings are in too. null when
+// they did not come (the placeholder says why) or the panel was closed meanwhile.
 async function loadPanelAssets(placeholder) {
     const assetsAsked = Date.now();
     const myOpen = ++overlayOpenGen;
@@ -1337,16 +1349,16 @@ async function loadPanelAssets(placeholder) {
 
     // The saved language's table rides beside the assets, so the panel paints translated (see below).
     let langReady = null;
-    try { langReady = self.MephistoPanel?.preloadLanguage?.(); } catch (e) { /* English then */ }
-    try { self.MephistoPanel?.preloadPieces?.(); } catch (e) { /* the panel asks for them itself */ }
+    const preload = () => { langReady = self.MephistoPanel.preloadLanguage(); self.MephistoPanel.preloadPieces(); };
     let assets;
     try {
         await MephistoConfig.ready;   // an unreadable store leaves the defaults
         // only the chosen board theme's texture is inlined (784 KB of the old payload was the other two)
         let boardTheme = null;
         try { boardTheme = JSON.parse(MephistoConfig.get('board')) || null; } catch (e) { /* unset */ }
-        assets = await Promise.race([
-            chrome.runtime.sendMessage({getPanelAssets: {board: boardTheme, askedAt: assetsAsked}}),
+        [assets] = await Promise.race([
+            Promise.all([chrome.runtime.sendMessage({getPanelAssets: {board: boardTheme, askedAt: assetsAsked}}),
+                loadPanelScripts().then(preload)]),
             new Promise((_, rej) => setTimeout(() => rej(new Error('timed out after 20s')), 20000)),
         ]);
     } catch (e) {
@@ -1360,7 +1372,7 @@ async function loadPanelAssets(placeholder) {
     bgLogAlways('panel assets', {ms: Date.now() - assetsAsked});
     // Built before the table landed, a German panel painted in English and switched a moment later, on
     // every open. Capped, so a slow locale costs a flash, never a panel.
-    if (langReady) await Promise.race([langReady, new Promise(r => setTimeout(r, LANG_WAIT_MS))]);
+    await Promise.race([langReady, new Promise(r => setTimeout(r, LANG_WAIT_MS))]);
     await loadSiteValues();
     // dismissed or reopened while the worker was answering
     if (myOpen !== overlayOpenGen || !placeholder.isConnected) {

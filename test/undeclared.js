@@ -188,16 +188,19 @@ function scan(acorn, {read, files}) {
         return base;
     }
 
-    // the content scripts, and the classifier the worker adds to them on demand
-    const [panel, ...others] = manifest.content_scripts;
-    const beside = check({where: 'content script', has: [...PAGE, ...EXTENSION], scripts: [...panel.js, 'src/scripts/classify-core.js']});
+    const quoted = (list) => [...list.matchAll(/'\/?([^']+\.js)'/g)].map(m => m[1]);
+    // the content scripts, and the classifier the worker adds to them on demand: they run without the panel's scripts,
+    // which come on demand too
+    const [page0, ...others] = manifest.content_scripts;
+    const alone = {where: 'content script', has: [...PAGE, ...EXTENSION], scripts: [...page0.js, 'src/scripts/classify-core.js']};
+    check(alone);
+    const beside = check({...alone, scripts: [...alone.scripts, ...quoted(read('src/scripts/panel-files.js'))]});
     for (const c of others) {
         const main = c.world === 'MAIN';
         check({where: main ? 'page world' : 'content script', has: main ? PAGE : [...PAGE, ...EXTENSION], scripts: c.js});
     }
     // the service worker, what it imports, and the probes it registers
     const worker = manifest.background.service_worker, source = read(worker);
-    const quoted = (list) => [...list.matchAll(/'\/?([^']+\.js)'/g)].map(m => m[1]);
     check({where: 'service worker', has: [...WORKER, ...EXTENSION],
         scripts: [...[...source.matchAll(/^importScripts\(([^)]*)\)/gm)].flatMap(m => quoted(m[1])), worker]});
     for (const m of source.matchAll(/js: \[([^\]]*)\], world: 'MAIN'/g)) check({where: 'page world', has: PAGE, scripts: quoted(m[1])});
