@@ -66,12 +66,14 @@ function hoisted(node, scope) {
 }
 
 // free(ast): [{name, line}] for each use of a name the code itself does not declare. A function that asks
-// `typeof x` first knows that x may be missing, so its uses of x are left out. `skip`: nodes that run elsewhere.
-function free(root, skip = new Set()) {
+// `typeof x` first knows that x may be missing, so its uses of x are left out. `skip`: nodes that run elsewhere;
+// `written` gets the names among them that the code assigns.
+function free(root, skip = new Set(), written = new Set()) {
     const out = [], asked = new Map([[root, new Set()]]);
     let fn = [root];   // the functions around the node, innermost first
     const inside = (n, go) => { const was = fn; asked.set(n, new Set()); fn = [n, ...fn.filter(f => f !== root)]; go(); fn = was; };
     const all = (list, scopes) => list.forEach(n => n && visit(n, scopes));
+    const writes = (target, scopes) => bound(target).forEach(n => scopes.some(s => s.has(n)) || written.add(n));
     function visit(n, scopes) {
         if (skip.has(n)) return;
         switch (n.type) {
@@ -82,7 +84,10 @@ function free(root, skip = new Set()) {
             const inner = [declared(n.cases.flatMap(c => c.consequent)), ...scopes];
             return n.cases.forEach(c => all([c.test, ...c.consequent], inner));
         }
+        case 'AssignmentExpression': writes(n.left, scopes); break;
+        case 'UpdateExpression': writes(n.argument, scopes); break;
         case 'ForStatement': case 'ForInStatement': case 'ForOfStatement':
+            if (n.left) writes(n.left, scopes);
             return all(children(n), [declared([n.init || n.left].filter(Boolean)), ...scopes]);
         case 'CatchClause': return all([n.param, n.body], [new Set(bound(n.param)), ...scopes]);
         case 'FunctionDeclaration': case 'FunctionExpression': case 'ArrowFunctionExpression': {
@@ -223,6 +228,17 @@ function scan(acorn, {read, files}) {
     return [...new Set(found)];
 }
 
+// sharedWrites(acorn, {read}): the page scripts share one scope, so any of them can assign another's `let`, and
+// neither file shows it. Each case, as `name of owner < the file that writes it`.
+function sharedWrites(acorn, {read}) {
+    const scripts = JSON.parse(read('manifest.json')).content_scripts[0].js.map(file => {
+        const ast = acorn.parse(read(file), {ecmaVersion: 'latest', locations: true}), written = new Set();
+        free(ast, new Set(), written);
+        return {name: path.posix.basename(file), written, lets: [...declared(ast.body.filter(s => s.kind === 'let'))]};
+    });
+    return scripts.flatMap(owner => owner.lets.flatMap(n => scripts.filter(f => f.written.has(n)).map(f => `${n} of ${owner.name} < ${f.name}`)));
+}
+
 const ROOT = path.resolve(__dirname, '..');
 const tree = (root = ROOT) => ({
     read: (f) => fs.readFileSync(path.join(root, f), 'utf8'),
@@ -231,7 +247,7 @@ const tree = (root = ROOT) => ({
 // needs node --expose-internals
 const parser = () => require('internal/deps/acorn/acorn/dist/acorn');
 
-module.exports = {scan, tree, parser};
+module.exports = {scan, sharedWrites, tree, parser};
 
 if (require.main === module) {
     const found = scan(parser(), tree());

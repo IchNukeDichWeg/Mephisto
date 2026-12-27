@@ -239,8 +239,11 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
             'for (const {a, b: [c = a]} of []) try { v = c; } catch (e) { var v = e; } l: for (;;) break l; ((x, ...y) => ({x, y, z: 1}).z)();', null],
         ['a file nothing loads', 'src/popup/planted.js', null, '', '- (no page, worker or content script known here loads this file)'],
     ];
+    // ...and lines at the end of a page script that assign a `let` of another one, or only look like it
+    const GAME_END = 'src/scripts/game-end.js', WRITES = ['config = 1;', 'moving++;', '({a: [site = 2]} = {});', 'for (moveGen of []);',
+        'function f(config) { let site; config = site = 1; moving.x = 2; }'];
     const script = `
-        const {scan, tree, parser} = require(${JSON.stringify(ROOT + '/test/undeclared.js')}), acorn = parser(), t = tree();
+        const {scan, sharedWrites, tree, parser} = require(${JSON.stringify(ROOT + '/test/undeclared.js')}), acorn = parser(), t = tree();
         const out = [scan(acorn, t)];
         for (const [, file, into, line] of ${JSON.stringify(PLANTS)}) {
             const isNew = !t.files.includes(file), lines = isNew ? [] : t.read(file).split('\\n');
@@ -249,10 +252,11 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
             lines.splice(at, 0, line);
             out.push({line: at + 1, found: scan(acorn, {files: isNew ? [...t.files, file] : t.files, read: f => f === file ? lines.join('\\n') : t.read(f)})});
         }
-        console.log(JSON.stringify(out));`;
+        const shared = (line) => sharedWrites(acorn, {read: f => t.read(f) + (line && f === ${JSON.stringify(GAME_END)} ? line : '')});
+        console.log(JSON.stringify([out, shared(''), ${JSON.stringify(WRITES)}.map(shared)]));`;
     const r = await new Promise(res => require('child_process').execFile(process.execPath, ['--expose-internals', '-e', script], {encoding: 'utf8', timeout: 300000, maxBuffer: 1e8},
         (e, stdout, stderr) => res({code: e ? e.code : 0, stdout, stderr})));
-    let out = null; try { out = JSON.parse(r.stdout); } catch { /* reported below */ }
+    let out = null, shared, planted; try { [out, shared, planted] = JSON.parse(r.stdout); } catch { /* reported below */ }
     ok('UNDECLARED: the scan ran', out, r.stderr.slice(-600));
     if (!out) return;
     ok('UNDECLARED: every name in src/ is declared in every place its file is loaded (a browser API used for the first time goes into the lists of test/undeclared.js)', out[0].length === 0, out[0]);
@@ -260,6 +264,14 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
         const {line, found} = out[i + 1], fresh = found.filter(f => !out[0].includes(f));
         ok(`UNDECLARED: planted, ${what}`, want === null ? fresh.length === 0 : fresh.includes(`${file}:${line} ${want}`), fresh.slice(0, 5));
     });
+    // A page script that assigns another's `let` ties the two together where neither shows it. This list may only
+    // get shorter: a new case wants a function in the file that owns the variable.
+    eq('PAGE-SCOPE: only these variables of a page script are written by another one', shared, [
+        'userArrowsWatched of board-overlay.js < content-script.js',
+        'lastScrapeFail of content-script.js < four-player-board.js',
+        'scrapeFail4pc of content-script.js < four-player-board.js']);
+    eq('PAGE-SCOPE: ...and each planted write is found', planted.map(p => p.filter(x => !shared.includes(x)).join()),
+       [...['config', 'moving', 'site', 'moveGen'].map(n => `${n} of content-script.js < game-end.js`), '']);
 })().catch(e => { fails++; console.log('FAIL UNDECLARED checks threw: ' + (e && e.stack || e)); });
 // ---- NATIVE-6 (audit 3.1.329): the Windows recipe gives the native Fairy its nets ----
 {
