@@ -471,6 +471,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 .gs-modes { display: grid; grid-template-columns: 160px 1fr; gap: 12px 16px; margin: 0; }
 .gs-modes dt { font-weight: 600; }
 .gs-modes dd { margin: 0; }
+.gs-modes dd p:first-child { margin-top: 0; }
 .gs-modes dd p:last-child { margin-bottom: 0; }
 .gs-modes .gs-sub { padding-left: 14px; border-left: 2px solid var(--mp-line); font-weight: 400; }
 @media (max-width: 560px) { .gs-modes { grid-template-columns: 1fr; gap: 2px; } .gs-modes dd { margin-bottom: 12px; } }
