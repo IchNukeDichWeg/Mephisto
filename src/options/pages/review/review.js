@@ -2631,7 +2631,7 @@ function wireAsset(row, say, file, after) {
 
 // chess.com's classifier on this machine, its positions searched by their Stockfish when it is
 // downloaded, else by ours at their settings
-async function runEeReview(eeSync, charmSync) {
+async function runEeReview(eeSync) {
     if (running) return;
     if (ccrInFlight) return note(tr('rv.ccr_wait', 'A chess.com review is still on its way. Wait for its answer first.'), true);
     if (!games.length) return note(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
@@ -2688,11 +2688,10 @@ async function runEeReview(eeSync, charmSync) {
         renderReport();
         renderBatch();
         progress(1, tr('rv.p_done', 'done'));
-        note(sf ? tr('rv.ee_by_theirs', 'Classified by their engine and their classifier, v{v}.', {v: eeInstalled})
-            : tr('rv.ee_by_ours', 'Classified by their classifier, our engine ({engine}), v{v}.', {engine: eeEngineLabel(), v: eeInstalled}));   // the game's sentence renders in the header
-        // an older engine's warning stays until a run that used the model clears it
-        if (verdict.charmUnused) charmSay(tr('rv.charm_unused', 'Tricky was not graded: v{v} of the explanation engine could not use this model. Check for update.', {v: eeInstalled}), true);
-        else if (charm) charmSync();
+        // the game's sentence renders in the header; a warning belongs on this line: showReport folds away the files' own
+        const by = sf ? tr('rv.ee_by_theirs', 'Classified by their engine and their classifier, v{v}.', {v: eeInstalled})
+            : tr('rv.ee_by_ours', 'Classified by their classifier, our engine ({engine}), v{v}.', {engine: eeEngineLabel(), v: eeInstalled});
+        note(verdict.charmUnused ? `${by} ${tr('rv.charm_unused', 'Tricky was not graded: v{v} of the explanation engine could not use this model. Check for update.', {v: eeInstalled})}` : by);
         showReport();
     } catch (e) {
         note(cancel ? stoppedNote() : String(e.message || e), !cancel);
@@ -2843,7 +2842,7 @@ function wireSfRow() {
 
 // chess.com's human-move model: opt-in like their engines, used by the classifier for Tricky
 function wireCharmRow() {
-    return wireAsset('rv_charm', charmSay, () => ({
+    wireAsset('rv_charm', charmSay, () => ({
         key: 'charm', cached: charmCached, download: charmDownload, forget: charmForget,
         ready: (have) => tr('rv.charm_ready', 'Model ready ({mb} MB, kept on this machine): chess.com\u2019s classifier can grade Tricky.', {mb: mb(have.bytes)}),
         none: () => tr('rv.charm_optional', 'Optional. Without it chess.com\u2019s classifier grades no move Tricky.'),
@@ -3199,9 +3198,10 @@ class ReviewPage {
 
         // ---- chess.com's classifier, their Stockfish and their human-move model, on this machine ----
         // nothing downloads until asked (ee-host.js)
-        const eeSync = wireEeRow(), sfSync = wireSfRow(), charmSync = wireCharmRow();
+        const eeSync = wireEeRow(), sfSync = wireSfRow();
+        wireCharmRow();
 
-        $('rv_ee_run')?.addEventListener('click', () => runEeReview(eeSync, charmSync));
+        $('rv_ee_run')?.addEventListener('click', () => runEeReview(eeSync));
         wireChesscomReview();
 
         wireBudget();

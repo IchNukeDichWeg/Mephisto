@@ -149,18 +149,24 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
     eq('fold: ...also when the run ended while another options page was open', look(), FOLDED);
 }
 
-// ---- the classifier's report on chess.com's own Stockfish shows the seconds per move, as every other report does
+// ---- the classifier's report on chess.com's own Stockfish shows the seconds per move, as every other report does;
+// a model the classifier could not use is named on the line that stays when the setup folds
 (async () => {
     const c = reviewWorld([...REPLAY, ...GRADE, 'askClassifier', 'runEeReview'], {
         cfg: {rv_book: false}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, retry = null, eeInstalled = '1',
             EE_MULTIPV = 2, EE_DEPTH = 10, SF16_BUILD = 'sf16', games = Core.parsePgn('[TimeControl "180+2"]\\n\\n1. e4 {[%clk 0:03:00]} e5 {[%clk 0:03:00]} 2. Nf3 {[%clk 0:02:50]} *');`,
-        $: () => null, showReport() {}, beginRun() {}, endRun() {}, note(t, bad) { if (bad) c.said = t; }, progress() {}, renderReport() {}, renderBatch() {}, showPly() {}, keepGame: async () => {}, addCoachProse: async () => {},
+        unused: false, notes: [], $: () => null, showReport() {}, beginRun() {}, endRun() {}, note(t, bad) { if (bad) c.said = t; else c.notes.push(t); }, progress() {}, renderReport() {}, renderBatch() {}, showPly() {}, keepGame: async () => {}, addCoachProse: async () => {},
         eeCached: async () => ({}), sfCached: async () => ({}), charmCached: async () => null, eeTier: () => ({build: 'sf18', depth: 10}), eeElo: () => 1500, sfNiceName: (b) => b,
-        sfSearch: async (sf, positions) => { for (const p of positions) p.lines = [{cp: 10, mate: null, pv: ['a2a3']}]; }, eeCommands: () => [], eeRun: async () => ({}), applyEeVerdict() {}, gameText: () => ''});
+        sfSearch: async (sf, positions) => { for (const p of positions) p.lines = [{cp: 10, mate: null, pv: ['a2a3']}]; }, eeCommands: () => [], eeRun: async () => ({charmUnused: c.unused}), applyEeVerdict() {}, gameText: () => ''});
     vm.runInContext('selectedGame = () => games[0]', c);
-    await vm.runInContext('runEeReview(() => {}, () => {})', c);
+    await vm.runInContext('runEeReview(() => {})', c);
     eq('a report on chess.com\'s Stockfish has the think times', vm.runInContext('report && report.moves.map(m => m.seconds)', c), [null, null, 12]);
     eq('...and ends without an error', c.said, undefined);
+    const last = [c.notes.at(-1)];
+    c.unused = true;
+    await vm.runInContext('runEeReview(() => {})', c);
+    last.push(c.notes.at(-1));
+    eq('the run\'s own line says that Tricky was not graded, only when it was not', last.map(t => [/^Classified by/.test(t), /Tricky was not graded: v1 /.test(t)]), [[true, false], [true, true]]);
 })().catch(e => ok('a report on chess.com\'s Stockfish: ' + e.stack, false));
 
 // ---- two 4-player games in the box: the picked one is reviewed, alone and as it was pasted

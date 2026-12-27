@@ -1509,7 +1509,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     let dom = fresh();
     const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => (dom && dom[id]) || null,
         renderBatch() {}, progress() {}, renderReport() {}, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
-        eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeTier: () => ({depth: 18, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+        eeCached: async () => ({}), eeSync() {}, eeTier: () => ({depth: 18, build: 'x', label: 'Card'}), sfCached: async () => ({}),
         buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => { dom = null; }, EE_MULTIPV: 2, EE_DEPTH: 10,
         cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
         eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, charmCached: async () => null, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}, settleStopNote() {},
@@ -3027,7 +3027,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             + 'const esc = (s) => String(s); function markGameRules() {} let detectVariantFrom = () => ""; function note() {}'
             + 'const cfg = () => false; function progress() {} const startRig = pending; function disposeRig() {} function settleStopNote() {}'
             + 'function renderReport() {} function renderBatch() {} function render4pc() {} function run4pcReview() {}'
-            + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} function charmSync() {} const eeRow = {sync: () => eeSync()}, charmRow = {sync: () => charmSync()}; const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
+            + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} const eeRow = {sync: () => eeSync()}; const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
             + fn('tr') + fn('boxText') + fn('spaced') + fn('parsePgnBox') + fn('selectedGame')
             + fn('onRun') + RUN()
@@ -4661,9 +4661,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
        /<button id="rv_charm_get" class="set-btn" type="button" data-i18n="rv.charm_get">Download model \(11\.4 MB\)<\/button>/.test(rh)
        && /<button id="rv_charm_forget" class="set-btn hidden" type="button" data-i18n="rv.charm_forget">/.test(rh)
        && /data-i18n="rv\.charm" data-i18n-tip="rv\.tip\.charm"/.test(rh) && /<div id="rv_charm_status" class="rv-status"><\/div>/.test(rh));
-    ok('CHARM: the classify run reads the cached model and hands it to eeCommands; an unused model is reported',
-       /const charm = await charmCached\(\);\s*const verdict = await askClassifier\(assets, built, game, await charm\?\.model\.arrayBuffer\(\)\);/.test(rj)
-       && /if \(verdict\.charmUnused\) charmSay\(tr\('rv\.charm_unused'[^\n]*\n\s*else if \(charm\) charmSync\(\);/.test(rj));
+    ok('CHARM: the classify run reads the cached model and hands it to eeCommands',
+       /const charm = await charmCached\(\);\s*const verdict = await askClassifier\(assets, built, game, await charm\?\.model\.arrayBuffer\(\)\);/.test(rj));
 })();
 
 // TRICKY FLOOR (17.12.2026): Tricky needs chess.com's Charm model. 1.130.70 asks for the model chess.com still
@@ -5982,7 +5981,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         let rendered = 0;
         const e = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, Error, $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             renderBatch() {}, progress() {}, renderReport() { rendered++; }, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
-            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, charmSync() {}, eeTier: () => ({depth: 18, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, eeTier: () => ({depth: 18, build: 'x', label: 'Card'}), sfCached: async () => ({}),
             buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => {}, EE_MULTIPV: 2, EE_DEPTH: 10,
             cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
             eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}});
@@ -6048,7 +6047,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             away: false, $: (id) => e.away ? null : (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             progress() {}, renderReport() {}, renderBatch() {}, games: [{tags: {}}], gameText: () => '', selectedGame: () => ({tags: {}}),
             eeCached: () => { reads++; return new Promise(res => pending.push(res)); },
-            eeSync() {}, charmSync() {}, eeTier: () => ({depth: 18, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
+            eeSync() {}, eeTier: () => ({depth: 18, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
             sfCached: async () => { searches++; return null; }, cfg: () => false, eeInstalled: 1, disposeRig() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null;\n'
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
@@ -6093,7 +6092,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             games: [{tags: {}}], gameText: () => '1. e4 e5', selectedGame: () => ({tags: {}}), cfg: () => false,
             ccrConsent: async () => { consents++; return true; }, buildCcrGame: () => ({}), ccrPane() {},
             chrome: {runtime: {sendMessage: async () => { sent++; return {error: 'x'}; }}}, MephistoI18n: {errText: (c) => c, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
-            startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, charmSync() {}, progress() {}});
+            startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, progress() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null,'
             + ' is4pcGame = false, ccrLastError = "", ccrLastDetail = "", CCR_TIER_SENT = "t";\n'
             + ['tr', 'awayStatus', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
