@@ -200,6 +200,10 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     ok('PORT: the document closes 30 s after its last engine', closedAt() - gone === 30000, closedAt() - gone);
     const h = offscreenHost(() => ({default: async () => fakeEngine()})); const t0 = h.now(); h.open('stockfish-18-native', {}, ''); await h.advance(31000);
     eq('PORT: a port to a native host is none of its business', h.closedAt() - t0, 30000);
+    // the toolbar popup is closed 10 s into the first download of a net: it runs to its end and is kept, then the document closes
+    let took = null; const slow = offscreenHost(() => ({createMaia3Engine: () => slow.clock.after(90000, () => { took = slow.now(); return fakeEngine(); })}));
+    const popup = slow.open('toolbar', {engine: 'maia3'}), began = slow.now(); await slow.advance(10000); popup.close(); await slow.advance(200000);
+    eq('PORT: a download goes on when the page that began it closes, and the document closes 30 s after it', [took - began, slow.closedAt() - took], [90000, 30000]);
 })().catch(e => { fails++; console.log('FAIL PORT checks threw: ' + (e && e.stack || e)); });
 {
     // Maia-2 never trained on the first 10 plies (upstream first_n_moves: 10, counted in plies): those go to Maia-3

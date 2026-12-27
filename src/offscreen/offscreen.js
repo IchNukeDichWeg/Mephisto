@@ -146,10 +146,10 @@ function freeEngine(engine) {
 // every engine switch.
 const IDLE_CLOSE_MS = 30000;
 let idleTimer = null;
-// A screen read counts too: with a native or cloud engine there is no client here, and a close
-// mid-read loses the read and any first-use model download.
-let recognizing = 0;
-const busy = () => clients.size > 0 || recognizing > 0;
+// Loads and screen reads under way. They count without a client too: a close in the middle loses the first
+// download of a net (up to 112 MB) that a closed popup began, or the read of a panel with a native engine.
+let jobs = 0;
+const busy = () => clients.size > 0 || jobs > 0;
 function maybeGoIdle() {
     clearTimeout(idleTimer);
     if (busy()) return;
@@ -164,6 +164,7 @@ function maybeGoIdle() {
 // Create a client's engine and load its net(s); Hash/Threads/MultiPV/ucinewgame arrive later as uci lines.
 async function startEngine(client) {
     client.loading = true;
+    jobs++;
     try {
         const engine = await loadEngine(client);
         if (client.closed) return freeEngine(engine);
@@ -176,6 +177,8 @@ async function startEngine(client) {
         send(client, {kind: 'error', error: String(e)});
     } finally {
         client.loading = false;
+        jobs--;
+        maybeGoIdle();
     }
 }
 
@@ -266,14 +269,14 @@ function fairyVariants(engine) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // Screenshot -> FEN, here because onnxruntime-web and the same-origin .onnx bytes are.
     if (msg && msg.recognizeBoard) {
-        recognizing++;
+        jobs++;
         clearTimeout(idleTimer);
         import('/src/offscreen/vision.js')
             .then(m => m.recognize(msg.recognizeBoard,
                 (note) => chrome.runtime.sendMessage({visionProgress: {tabId: msg.recognizeBoard.tabId, note}})))
             .then(sendResponse)
             .catch(e => sendResponse({error: String(e)}))
-            .finally(() => { recognizing--; maybeGoIdle(); });
+            .finally(() => { jobs--; maybeGoIdle(); });
         return true;
     }
     // what the host actually holds, for the diagnostics the panel cannot see from its side
