@@ -640,7 +640,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
                 document: {activeElement: null, createElement: () => ({click() {}}), getElementById: id => els[id] ||= {on: {}, addEventListener(t, f) { this.on[t] = f; }}},
                 FormElement: class { constructor(name, d, type, dflt) { Object.assign(this, {name, default: dflt, valueType: 'number', elem: {type: 'text'}}); }
                     registerChangeListener(f) { this.changed = f; } getValue() { return this.v; } setValue(v) { this.v = v; }}, ...over});
-            vm.runInContext(spsrc + `; class P extends SettingsPage { init() { this.elo = this.registerFormElement('elo', '', 'input', 0); } decorateTooltips() {} nameControls() {} wireAdvanced() {} wireFilter() {} }; var page = new P();`, c);
+            vm.runInContext(spsrc + `; class P extends SettingsPage { init() { this.elo = this.registerFormElement('elo', '', 'input', 0); } decorateTooltips() {} wireSteppers() {} nameControls() {} wireAdvanced() {} wireFilter() {} }; var page = new P();`, c);
             return {page: vm.runInContext('page', c), alerts, els};
         };
         // the race: the read failed, and the user changes a setting before anything else asked storage again
@@ -896,7 +896,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 {
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const body = generalMethod('initSteppers');
+    const body = pageMethod('wireSteppers');
     const attr = (tag, a) => (new RegExp(`\\b${a}="([^"]*)"`).exec(tag) || [])[1];
     // every <span class="set-step"> on the page: its two buttons and the number input between them
     const rows = [...gh.matchAll(/<span class="set-step">([\s\S]*?)<\/span>/g)].map(m => {
@@ -910,9 +910,9 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     });
     const c = vm.createContext({Event: class { constructor(t) { this.type = t; } }, Math});
     c.document = {querySelectorAll: () => rows.flatMap(r => r.btns)};
-    let bad = ['initSteppers not found'];
+    let bad = ['wireSteppers not found'];
     try {
-        vm.runInContext(`({${body}}).initSteppers()`, c);
+        vm.runInContext(`({${body}}).wireSteppers()`, c);
         bad = [];
         for (const {input, btns} of rows) {
             const step = +input.step || 1;
@@ -1737,10 +1737,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const typing = run(false, 30, [['input', '1']]), left = run(false, 30, [['input', '1'], ['change', '1']]);
     ok('SIMP-OFF: a first digit under the minimum waits; leaving the field clamps it to the minimum',
        typing.on === false && typing.n === '30' && left.on === true && left.n === '5' && left.view === '5', {typing, left});
-    ok('SIMP-OFF: "+" from Off lands on the remembered number (set one step under it before the stepper adds one), and the binders run before initSteppers',
-       /if \(!toggle\.getValue\(\)\) view\.value = Number\(number\.getValue\(\)\) - \(Number\(view\.step\) \|\| 1\);/.test(body)
-       && gj.indexOf("'time_trouble_view');") < gj.indexOf('this.initSteppers();') && gj.indexOf("'auto_resign_view');") < gj.indexOf('this.initSteppers();')
-       && gj.indexOf("'pv_walk_view');") < gj.indexOf('this.initSteppers();'));
     for (const [tog, num, view] of [['time_trouble', 'time_trouble_at', 'time_trouble_view'], ['auto_resign', 'auto_resign_cp', 'auto_resign_view'], ['pv_walk', 'pv_walk_limit', 'pv_walk_view']]) {
         const r = gh.indexOf(`<div class="set-row" id="${tog}_row">`), row = r < 0 ? '' : gh.slice(r, gh.indexOf('\n                </div>\n', r));
         ok(`SIMP-OFF: ${tog} is one row holding the hidden pair and a 0-min stepper, bound by bindOffStepper`,

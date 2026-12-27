@@ -3486,19 +3486,6 @@ function wireCpuUse() {
     sync();
 }
 
-function bindSteppers() {
-    document.querySelectorAll('.set-step-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const input = btn.parentElement.querySelector('input[type=number]');
-            if (!input) return;
-            const step = +btn.dataset.step || 1;
-            const next = (+input.value || 0) + step * (Math.abs(step) === 1 ? (+input.step || 1) : 1);
-            input.value = Core.clamp(next, +input.min || 0, +input.max || 1e9);
-            input.dispatchEvent(new Event('change', {bubbles: true}));
-        });
-    });
-}
-
 function bindHumanUi() {
     const sel = $('rv_human');
     // the bands come from ONE list, so a new net is named once
@@ -3984,7 +3971,6 @@ function wireBudget() {
     bindNumber('rv_multipv', 'rv_multipv');
     wireCpuUse();
     bindNumber('rv_maia3_elo', 'rv_maia3_elo');
-    bindSteppers();
     bindHumanUi();
 }
 
@@ -4197,6 +4183,7 @@ class ReviewPage {
         wireTierSelect(sfRow);
         wireReportOptions();
         wireEngineSelect();
+        SettingsPage.prototype.wireSteppers.call(null);
         SettingsPage.prototype.wireAdvanced.call(null);
         SettingsPage.prototype.nameControls.call(null);
         probeNativeHosts();

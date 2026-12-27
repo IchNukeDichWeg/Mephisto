@@ -53,6 +53,7 @@ export class SettingsPage {
         });
 
         this.init();
+        this.wireSteppers();
         this.nameControls();
         MephistoI18n.apply(document); // markup init() built
         this.decorateTooltips();
@@ -80,6 +81,25 @@ export class SettingsPage {
                 if (t.textContent.trim()) { t.textContent = t.textContent.trimEnd(); break; }
                 t.remove();
             }
+        }
+    }
+
+    // [-] value [+]: one step of the input's OWN `step` (data-step is the direction), inside its limits. Fires
+    // 'input' (FormElement saves on it) and 'change'. A listener that has to come first (a stepper resting on
+    // Off) is set in init(). Uses no `this`: Game Review calls it with null.
+    wireSteppers() {
+        for (const btn of document.querySelectorAll('.set-step-btn')) {
+            btn.addEventListener('click', () => {
+                const input = btn.parentElement.querySelector('input[type=number]');
+                if (!input) return;
+                let val = (+input.value || 0) + Math.sign(btn.dataset.step) * (+input.step || 1);
+                if (input.min !== '') val = Math.max(+input.min, val);
+                if (input.max !== '') val = Math.min(+input.max, val);
+                if (val === +input.value) return;
+                input.value = val;
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                input.dispatchEvent(new Event('change', {bubbles: true}));
+            });
         }
     }
 

@@ -228,21 +228,6 @@ class AnalysisPage extends SettingsPage {
         }));
         for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
             $(id)?.addEventListener('change', () => retuneEngines());
-        // the -/+ boxes: SettingsPage.initSteppers' behaviour, for a page that is not a settings page
-        for (const btn of document.querySelectorAll('.an-grid .set-step-btn')) {
-            btn.addEventListener('click', () => {
-                const input = btn.parentElement.querySelector('input[type=number]');
-                if (!input) return;
-                const step = +input.step || 1;
-                let val = (+input.value || 0) + (+btn.dataset.step) * step;
-                if (input.min !== '') val = Math.max(+input.min, val);
-                if (input.max !== '') val = Math.min(+input.max, val);
-                if (val === +input.value) return;
-                input.value = val;
-                input.dispatchEvent(new Event('input', {bubbles: true}));
-                input.dispatchEvent(new Event('change', {bubbles: true}));
-            });
-        }
         // a number the machine cannot honour gets one amber sentence, live as it is typed
         const anWarn = () => refreshLimitWarnings($('an_limits_warn'), $('an_threads_input')?.value, $('an_hash_input')?.value);
         for (const id of ['an_threads_input', 'an_hash_input']) $(id)?.addEventListener('input', anWarn);
@@ -439,17 +424,33 @@ function status(text, kind, id = 'an_status') {
 }
 
 function loadStart() {
-    const c = newChess();
-    treeRoot = mkNode(c.fen(), c.turn(), null, null, null);   // a root's pockets and check counts start empty and full
-    treeNode = treeRoot;
+    // the page's opening hint, not a blank line: Start position and an empty Load come back here too
+    openTree(rootFrom().root, tr('an.idle', 'Set up a position, or just start playing on the board.'));
+}
+// Puts a new tree on the board; `line`: what the status line says about it, as status() takes it
+function openTree(root, ...line) {
+    treeRoot = treeNode = root;
     relinkLine();
     for (const c of [columns.engine.cache, columns.engine2.cache, humanCache, bandCache]) c.clear();
     buildBoard();
     renderMoves();
-    renderPockets();
-    // the page's opening hint, not a blank line: Start position and an empty Load come back here too
-    status(tr('an.idle', 'Set up a position, or just start playing on the board.'));
-    go(0);
+    status(...line);
+    go(cursor);
+}
+// The first node of a tree under rules `v`, and its chess.js game, from the FEN of the box or of a PGN or from
+// the start position. Pockets, promoted marks and check counts are lifted off first: chess.js reads none of them.
+function rootFrom(fen, v = anVariant()) {
+    const extra = {};
+    if (fen) {
+        ({holdings: extra.holdings, promoted: extra.promoted, fen} = liftHoldings(fen, v));
+        // chess.js does NOT reliably throw on junk
+        const parts = fen.split(/\s+/);
+        if (parts[0].split('/').length !== 8 || parts.length < 4) throw new Error(tr('an.err_not_fen', 'That does not look like a FEN.'));
+        if (v === '3check') ({left: extra.checksLeft, fen} = threeCheckCounts(fen));
+    }
+    const c = newChess(fen || undefined, v);
+    if (fen) checkStartPos(c, fen.split(/\s+/)[0], v);
+    return {c, root: mkNode(c.fen(), c.turn(), null, null, null, extra)};
 }
 
 // lichess/PGN variant names -> this chess.js's ids. Unknown names load as standard with a note.
@@ -547,33 +548,16 @@ function loadFromInput() {
     if (!text) return loadStart();
     // an unknown tag's warning goes IN FRONT of the load's own line, which would overwrite it
     let warn = '';
-    const say = (t, kind) => status(warn ? `${warn} ${t}`.trim() : t, warn ? 'err' : kind);
+    const say = (t, kind) => (warn ? [`${warn} ${t}`, 'err'] : [t, kind]);
     // The box replayed under rules `v`: the start node and the load's own line, or a throw. Nothing on
     // the page changes here, so a failed load leaves the old tree whole.
     const read = (v) => {
         if (/^[rnbqkpRNBQKP1-8/~]+(\[[a-zA-Z]*\])?\s+[wb]\s/.test(text)) {
-            let {holdings, promoted, fen: fenText} = liftHoldings(text, v);
-            const parts = fenText.split(/\s+/);
-            // chess.js does NOT reliably throw on junk
-            if ((parts[0] || '').split('/').length !== 8 || parts.length < 4) {
-                throw new Error(tr('an.err_not_fen', 'That does not look like a FEN.'));
-            }
-            let checksLeft = {w: 3, b: 3};
-            if (v === '3check') ({left: checksLeft, fen: fenText} = threeCheckCounts(fenText));
-            const c = newChess(fenText, v);
-            checkStartPos(c, parts[0], v);
-            return {root: mkNode(c.fen(), c.turn(), null, null, null, {holdings, promoted, checksLeft}),
-                    line: [tr('an.loaded_position', 'Position loaded.')]};
+            return {root: rootFrom(text, v).root, line: [tr('an.loaded_position', 'Position loaded.')]};
         }
         const game = Core.firstGame(text);
         if (!game) throw new Error(tr('an.err_no_game', 'No game found in that text.'));
-        let start = game.startFen || undefined, checksLeft = {w: 3, b: 3}, holdings = {w: '', b: ''}, promoted = '';
-        if (start) ({holdings, promoted, fen: start} = liftHoldings(start, v));
-        if (start && v === '3check') ({left: checksLeft, fen: start} = threeCheckCounts(start));
-        const c = newChess(start, v);
-        if (start) checkStartPos(c, start.split(/\s+/)[0], v);
-        const root = mkNode(c.fen(), c.turn(), null, null, null,
-                            {holdings, promoted, checksLeft});
+        const {c, root} = rootFrom(game.startFen, v);
         let at = root;
         for (const rec of game.moves) {
             const san = typeof rec === 'string' ? rec : rec.san;
@@ -614,17 +598,9 @@ function loadFromInput() {
         }
         loaded = read(anVariant());
     } catch (e) {
-        return say(String(e.message || e), 'err');
+        return status(...say(String(e.message || e), 'err'));
     }
-    treeRoot = loaded.root;
-    treeNode = treeRoot;
-    say(...loaded.line);
-    relinkLine();
-    for (const c of [columns.engine.cache, columns.engine2.cache, humanCache, bandCache]) c.clear();
-    buildBoard();
-    renderMoves();
-    renderPockets();
-    go(cursor);
+    openTree(loaded.root, ...say(...loaded.line));
 }
 
 // A pasted start position has to be one a game can reach: an impossible one wedges the engine, and

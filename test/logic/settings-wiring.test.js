@@ -54,6 +54,16 @@ function boot(stored = {}) {
     const S = boot(); await S.c.__page.onInit(); await new Promise(r => setImmediate(r));
     const settings = Object.fromEntries(S.c.__page.formElements.map(f => [f.name, f.elem]));
     eq('SETTINGS-WIRE: every setting a person changes is stored, once and as it reads', wronglyStored(settings, S.c.MephistoConfig), []);
+    // + on a number resting on Off: back to the remembered number, not to one step above 0
+    for (const [toggle, number, view] of [['time_trouble', 'time_trouble_at', 'time_trouble_view'], ['auto_resign', 'auto_resign_cp', 'auto_resign_view'], ['pv_walk', 'pv_walk_limit', 'pv_walk_view']]) {
+        const {P, c} = boot(), stored = (k) => JSON.parse(c.MephistoConfig.get(k));
+        await c.__page.onInit();
+        const f = Object.fromEntries(c.__page.formElements.map(e => [e.name, e])), box = P.byId[view];
+        f[number].setValue(String(+box.max - 3 * (+box.step || 1))); f[toggle].setValue(false);
+        const off = box.value;
+        box.closest('.set-ctl').querySelector('.set-step-btn[data-step="1"]').click();
+        eq(`SETTINGS-WIRE: ${view}: + on Off switches it on with the number it had`, [+off, stored(toggle), +box.value, +stored(number)], [0, true, ...Array(2).fill(+box.max - 3 * (+box.step || 1))]);
+    }
     // What else on the page each setting moves when it is changed: +row shown, -row hidden, or an element's new value or text
     const moves = async (stored, only) => {
         const {P, c} = boot(stored), moved = {}, elems = {};

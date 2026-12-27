@@ -20,7 +20,7 @@ function boot(more = {}) {
     const advanced = [], seen = {observed: 0, storage: []};
     const stubs = {
         wirePgnDrop: (zone, box) => { P.dropZone = !!zone && !!box; }, refreshLimitWarnings() {},
-        SettingsPage: {prototype: {wireAdvanced() { advanced.push(1); }, nameControls() {}}},
+        SettingsPage: {prototype: {wireAdvanced() { advanced.push('folds'); }, nameControls() {}, wireSteppers() { advanced.push('steppers'); }}},
         eeCached: async () => null, sfCached: async () => null, charmCached: async () => null, eeVersion: async () => '1.0', eeSwept: () => null, eeNewer: () => false,
         eeTier: () => ({build: 'sf18', label: 'Card', depth: 10}), EE_TIERS: {card: {label: 'Card', depth: 10, build: 'sf18'}, full: {label: 'Full', depth: 20, build: 'sf18'}}, SF16_BUILD: 'sf16'};
     const c = vm.createContext({console, Promise, Math, JSON, String, Number, Object, Array, Set, Map, Error, Symbol, isFinite, parseInt, parseFloat, URL, Blob: function () {},
@@ -69,8 +69,8 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
         rv_prev_mistake: 'click:1', rv_next_mistake: 'click:1', rv_findable: 'click:1', rv_flip: 'click:1', rv_pgn_copy: 'click:1', rv_pgn_save: 'click:1', rv_card_copy: 'click:1',
         rv_card_save: 'click:1', rv_li_import: 'click:1', rv_li_study_btn: 'click:1', rv_practise: 'click:1', rv_keep_clear: 'click:1', 'rv-human': 'click:1', 'rv-strength': 'click:1',
         rv4_first: 'click:1', rv4_prev: 'click:1', rv4_next: 'click:1', rv4_last: 'click:1'});
-    eq('REVIEW-WIRE: the drop zone, the Advanced folds, the keys and the page-leave hooks are wired once',
-        [B.P.dropZone, B.advanced.length, (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length], [true, 1, 1, 1]);
+    eq('REVIEW-WIRE: the drop zone, the -/+ buttons, the Advanced folds, the keys and the page-leave hooks are wired once',
+        [B.P.dropZone, B.advanced.join(), (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length], [true, 'steppers,folds', 1, 1]);
     // the calls that wire no listener: the tooltips, the contents list's watcher, the budget box filled
     // from the stored time, and the panel's Review Game asked for
     await new Promise(r => setImmediate(r));

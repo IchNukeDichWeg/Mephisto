@@ -46,6 +46,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
     const store = new Map(Object.entries({an_human: '', ...conf}).map(([k, v]) => [k, JSON.stringify(v)]));
     const w = chessWorld({
         document: P.doc, window: fakeWindow(), location: {hash: '#analysis'}, navigator: {}, console,
+        MutationObserver: function () { return sink; }, Event: class { constructor(type) { this.type = type; } },
         MephistoConfig: {get: (k) => store.get(k), set: (k, v) => store.set(k, v)},
         MephistoPolyglot: {bufferLookup: () => []}, MephistoBoard: () => ({position() {}}),
         chrome: {runtime: {lastError: null, getURL: (p) => p, connect: () => sink,
@@ -54,7 +55,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         fetch: async () => ({ok: false}), requestAnimationFrame: (f) => setImmediate(f),
         setTimeout: (f, ms) => timers.push({f, at: now + ms, on: true}), clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].on = false; },
         setInterval: () => 0, clearInterval() {},
-        SettingsPage: class { visit = visiting.signal; registerFormElement() {} pullConfigValues() {} }, wirePgnDrop: (zone, el, onText) => { w.drop = onText; },
+        wirePgnDrop: (zone, el, onText) => { w.drop = onText; },
         refreshLimitWarnings() {}, __define: (m) => { w.module = m; },
     }, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     vm.runInContext(`(() => { ${source('src/options/util/engines.js')} })()`, w);
@@ -72,6 +73,11 @@ async function visit(conf = {}, {hold = () => false} = {}) {
     w.MephistoEngines = {...w.MephistoEngines, WasmEngine: Fairy, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
     const board = source(PAGE + 'large-board.js').replace(/^export \{[^}]*\};?\s*$/m, '');
     vm.runInContext(`var {showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows} = (() => { ${board}; return {showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows}; })();`, w);
+    vm.runInContext(source('src/i18n/i18n.js'), w);
+    w.MephistoI18n.apply = () => {};
+    // the real base class; only what the store would fill in is left out
+    vm.runInContext(moduleBody(source('src/options/util/SettingsPage.js')).body.replace('export class SettingsPage', 'var SettingsPage = class'), w);
+    vm.runInContext('Object.assign(SettingsPage.prototype, {registerFormElement() {}, pullConfigValues() {}, wireFilter() {}});', w);
     vm.runInContext(moduleBody(source(PAGE + 'analysis.js')).body, w);
     const run = (code) => vm.runInContext(code, w);
     const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
@@ -81,7 +87,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         since: async () => { await settle(); return log.splice(0); },
         pick: (id, value) => { P.byId[id].value = value; const key = id.replace(/_(select|input|range)$/, ''); if (key !== id) store.set(key, JSON.stringify(value)); P.byId[id].dispatchEvent({type: 'change'}); },
         tick: async (ms) => { now += ms; for (const t of timers) if (t.on && t.at <= now) { t.on = false; t.f(); } await settle(); }};
-    w.module.page.init();
+    await w.module.page.onInit(visiting.signal);
     await settle();
     return page;
 }
@@ -397,6 +403,17 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         p.built.at(-1).emit({depth: 9, lines: [44, -151, 0, -99997].map((cp, i) => ({pv: [pv[i]], cp, depth: 9}))});
         eq(`${game}: the lines' scores`, p.$(id).querySelectorAll('.an-lval').map(e => e.textContent), ['+0.44', '-1.51', '+0.00', '#-3']);
         if (game === 'chess') eq('...and the bar has one decimal and no plus', p.$('an_evallabel').textContent, '0.4');
+    }
+    {
+        const p = await visit({an_lines: 4}), box = p.$('an_lines_input'), [less, more] = box.closest('.set-step').querySelectorAll('.set-step-btn');
+        box.value = 4;
+        await p.since();
+        more.click();
+        const one = [box.value, (await p.since()).filter(l => / search /.test(l)).length];
+        more.click();
+        eq('+ beside a number adds one step and stops at its limit, where it asks the engine nothing', [one, box.value, (await p.since()).length], [[5, 1], 5, 0]);
+        less.click();
+        eq('...and - takes one off', box.value, 4);
     }
     {
         const p = await visit({an_lines: 4});

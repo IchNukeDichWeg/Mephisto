@@ -493,7 +493,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R[Nq] w KQkq - 0 1';
         const load = (text) => { c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('treeRoot', c); };
         const pgnRoot = load(`[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "${fen}"]\n\n1. N@d5 Q@h4 *`);
@@ -513,7 +513,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
         function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
         function setCfg() {} function onVariantChange() {}
-        ${decls(aj, 'PGN_VARIANTS', 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode', 'tr', 'variantName', 'engineLabel', 'setPick', 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`;
+        ${decls(aj, 'PGN_VARIANTS', 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode', 'tr', 'variantName', 'engineLabel', 'setPick', 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`;
     const both = [trap('12... Ke5 13. c7=Q,Qc5 Ke6'), trap('12... Ke5 13. c7=Q+ Qc5+ Ke6')];
     ok('Trap Door: a promotion on the spot loads from a PGN as one move, in one part or two',
        both.every(b => JSON.stringify(b) === JSON.stringify(['Ke5 e6e5', 'c7=Q,Qc5+ c7c5q', 'Ke6 e5e6'])), both);
@@ -680,7 +680,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const fen = 'r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1';
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('treeRoot = null; loadFromInput()', c); return vm.runInContext('treeRoot', c); };
         const fr = load(fen);
@@ -717,7 +717,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         // a promoted queen on d5, taken by the e6 pawn; then the pawn that took it moves on to d4
         c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1"]\n\n1... exd5 2. N@c3 d4 *';
         vm.runInContext('loadFromInput()', c);
@@ -748,7 +748,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'engineFen')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         // b7xa8=Q: Fairy-Stockfish 14.0.1 itself answers "Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1" for this line
         c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r6k/1P6/8/8/8/8/8/K7[] w - - 0 1"]\n\n1. bxa8=Q *';
         vm.runInContext('loadFromInput()', c);
@@ -789,7 +789,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const load = (from, text) => { c.conf.an_variant = from; c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c);
             return {variant: c.conf.an_variant, last: c.st[c.st.length - 1]}; };
         res = {
@@ -895,7 +895,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'onVariantChange', 'refuseFairyOnly', 'swapNote')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const pick = (variant, engine, text) => {
             Object.assign(c.conf, {an_variant: variant, an_engine: engine, an_engine2: ''});
             c.box.value = text; c.el.textContent = '';
@@ -1161,7 +1161,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('[treeRoot, treeNode]', c); };
         const [good] = load('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6');
         const [root, node] = load('1. e4 f6 2. Qh5 a6');
@@ -1197,7 +1197,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const enPrise = '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1';   // white to move with the black king in check from e1
         res = {fen: load('chess', enPrise), pgn: load('chess', `[SetUp "1"]\n[FEN "${enPrise}"]\n\n1. Kf2 *`),
                pgnNoKing: load('chess', '[SetUp "1"]\n[FEN "8/8/8/8/8/8/8/4K3 w - - 0 1"]\n\n1. Kf2 *'),
@@ -1238,7 +1238,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}
             let playing = '';
             ${decls(aj, 'playMove')}
             ${SCORES}${decls(aj, 'legalHere', 'engineRowsHtml')}`, c);
@@ -2996,7 +2996,7 @@ globalThis.largeBoardTable = () => {
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras', 'tbLabel', 'lineRow', 'POCKET_GLYPHS', 'pocketHtml')}
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras', 'tbLabel', 'lineRow', 'POCKET_GLYPHS', 'pocketHtml')}
             ${decls(aj, 'MATCH_MAX_PLIES', 'matchScore', 'matchPgn', 'MATCH_REASONS', 'matchReasonText', 'matchStatus', 'matchEvent', 'renderMatch')}`, c);
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('treeRoot = null; loadFromInput()', c); return c.st[0]; };
         c.MephistoI18n = MARK;
@@ -3063,7 +3063,7 @@ globalThis.largeBoardTable = () => {
             const anVariant = () => 'chess'; const $ = (id) => (id === 'an_pgn' ? box : id === 'an_status' ? st : null);
             const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go(i) { went.push(i); }
-            ${decls(aj, 'tr', 'newChess', 'mkNode', 'status', 'loadStart', 'variantTag', 'loadFromInput')}`, c);
+            ${decls(aj, 'tr', 'newChess', 'mkNode', 'status', 'loadStart', 'variantTag', 'openTree', 'rootFrom', 'loadFromInput')}`, c);
         vm.runInContext('loadStart()', c);
     } catch (e) { err = String(e.message || e); }
     const idle = /id="an_status"[^>]*data-i18n="an\.idle">([^<]+)</.exec(ah)?.[1];
@@ -3097,7 +3097,7 @@ globalThis.largeBoardTable = () => {
             ${declSrc(aj, 'PGN_VARIANTS')}
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('treeRoot', c); };
         const std = load('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6');
         const went = c.went;

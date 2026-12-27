@@ -630,7 +630,6 @@ class GeneralSettings extends SettingsPage {
         this.initClassifyChips();
         this.initOwnBook();
         this.initTablebaseFolder();
-        this.initSteppers();
         this.initHumanizeMix();
         this.initHumanizeThresholds();
         this.initUiMode();
@@ -971,7 +970,7 @@ class GeneralSettings extends SettingsPage {
         };
         view.addEventListener('input', () => apply(false));
         view.addEventListener('change', () => apply(true));
-        // runs before initSteppers' own click handler, which then adds one step to this
+        // runs before SettingsPage.wireSteppers' own click handler, which then adds one step to this
         view.parentElement?.querySelector('.set-step-btn[data-step="1"]')?.addEventListener('click', () => {
             if (!toggle.getValue()) view.value = Number(number.getValue()) - (Number(view.step) || 1);
         });
@@ -986,24 +985,6 @@ class GeneralSettings extends SettingsPage {
         follow([number], () => {
             unit.textContent = Number(number.getValue()) === 0 ? MephistoI18n.t('ui.off', 'Off') : (unit.dataset.unit || '');
         });
-    }
-
-    // [-] value [+]: steps by the input's OWN `step` (data-step is only the direction), clamped. Fires
-    // 'input' (FormElement saves on it) and 'change' (the humanize mix rows).
-    initSteppers() {
-        for (const btn of document.querySelectorAll('.set-step-btn')) {
-            btn.addEventListener('click', () => {
-                const input = btn.parentElement.querySelector('input[type=number]');
-                if (!input) return;
-                const step = +input.step || 1;
-                let val = (+input.value || 0) + Math.sign(+btn.dataset.step || 0) * step;
-                if (input.min !== '') val = Math.max(+input.min, val);
-                if (input.max !== '') val = Math.min(+input.max, val);
-                input.value = val;
-                input.dispatchEvent(new Event('input', {bubbles: true}));
-                input.dispatchEvent(new Event('change', {bubbles: true}));
-            });
-        }
     }
 
     // Hotkeys (config.hotkeys; defaults and labels in config-store.js) and macros (config.hotkey_macros).
