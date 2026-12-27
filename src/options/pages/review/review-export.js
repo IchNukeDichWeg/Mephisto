@@ -44,21 +44,15 @@ const EXPORT_RESET = `
   .rv-summary #rv_graph { flex: 0 0 auto; min-height: 0; }
   .rv-summary #rv_graph svg, .rv-clock svg { position: static; height: auto; }
   .rv-clock { flex: 0 0 auto; height: auto; }
-  /* the page follows a toggle; a file follows whoever opens it (exportDocument adds theme.css's dark colours) */
-  @media (prefers-color-scheme: dark) {
-    /* --rv-t too: the light text shades from review.css would stay dark on the dark page */
-    .rv-c-brilliant { --rv-c: #26c2b8; --rv-t: #26c2b8; } .rv-c-great { --rv-c: #7aa9cf; --rv-t: #7aa9cf; }
-    .rv-c-miss { --rv-c: #e08585; --rv-t: #e08585; } .rv-c-best { --rv-c: #4bb265; --rv-t: #4bb265; }
-    .rv-c-excellent { --rv-c: #63b478; --rv-t: #63b478; } .rv-c-good { --rv-c: #98a3aa; --rv-t: #98a3aa; }
-    .rv-c-book { --rv-c: #b08d55; --rv-t: #b08d55; } .rv-c-forced { --rv-c: #8095c0; --rv-t: #8095c0; }
-    .rv-c-inaccuracy { --rv-c: #d8a628; --rv-t: #d8a628; } .rv-c-mistake { --rv-c: #e08a3c; --rv-t: #e08a3c; }
-    .rv-c-blunder { --rv-c: #d15050; --rv-t: #e06060; } .rv-c-ungraded { --rv-c: #6f767c; --rv-t: #8a9096; }
-    .rv-c-tricky { --rv-c: #9a8af7; --rv-t: #9a8af7; }
-    .rv-ev-notable { color: #d8a628; } .rv-ev-high { color: #e08a3c; }
-    .rv-ev-strong { color: #e06060; }
-    .rv-player .rv-p-title { color: #c9a227; }
-  }
 `;
+
+// The sheets as one text. The page follows a class on <html>; a file follows whoever opens it, so every dark
+// rule of the sheets stands there a second time, for a system in dark mode.
+function exportCss(sheets) {
+    const css = sheets.join('\n');
+    const dark = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/html\.dark[^{}]*\{[^{}]*\}/g) || [];
+    return `${css}${EXPORT_RESET}\n@media (prefers-color-scheme: dark) {\n${dark.join('\n').replaceAll('html.dark', 'html:root')}\n}`;
+}
 
 async function inlineText(path) {
     try {
@@ -144,8 +138,7 @@ async function exportDocument() {
     wrap.querySelectorAll('.rv-nav, .rv-share, .tooltipped .info-tooltip, #rv_graph_cursor, #rv_clock_cursor, #rv_move_detail, .rv-str-cmp-ctl')
         .forEach(el => el.remove());
 
-    const [theme, ...sheets] = await Promise.all(EXPORT_CSS.map(inlineText));
-    const css = [theme, `@media (prefers-color-scheme: dark) { :root ${/^html\.dark\b[^{]*(\{[^}]*\})/m.exec(theme)?.[1] ?? '{}'} }`, ...sheets].join('\n') + EXPORT_RESET;
+    const css = exportCss(await Promise.all(EXPORT_CSS.map(inlineText)));
     // the board's pieces are extension URLs, which mean nothing outside this browser
     const seen = new Map();
     for (const img of wrap.querySelectorAll('img[src]')) {

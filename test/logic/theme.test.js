@@ -105,13 +105,11 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
     ok('ICONS: info, Advanced and search are drawn in the sheet, in the colour of the text', drawn.length === 3 && /\{ background: currentColor; mask: var\(--icon\)/.test(plain(read('src/options/options.css'))), drawn.length);
 }
 // ---- an exported file follows the reader's system ----
-(async () => {
+{
     const rs = reviewSource();
     ok('both exports start from it', /EXPORT_CSS = \['\/src\/theme\.css', /.test(rs) && /AN_EXPORT_CSS = \['\/src\/theme\.css', /.test(analysisSource()));
-    const m = /const \[theme, \.\.\.sheets\][\s\S]*?EXPORT_RESET;\n/.exec(rs);
-    const out = await vm.runInNewContext(`(async () => { ${m ? m[0] : 'const css = ""'}; return css; })()`,
-        {EXPORT_CSS: ['src/theme.css', 'x'], EXPORT_RESET: '', inlineText: async (p) => (p === 'x' ? '.x {}' : read(p))});
-    const block = /@media \(prefers-color-scheme: dark\) \{ :root \{([^}]*)\} \}/.exec(out)?.[1] || '';
+    const out = vm.runInNewContext(`const EXPORT_RESET = ''; ${declSrc(rs, 'exportCss')}; exportCss(sheets)`, {sheets: [read('src/theme.css'), '.x {}']});
+    const block = out.slice(out.indexOf('@media (prefers-color-scheme: dark) {'));
     ok('an exported report takes the dark colours from it in a dark system, scrollbars too',
-       /--mp-bg:\s*#16171b/.test(block) && /--mp-ctl:\s*#6e727b/.test(block) && /color-scheme: dark;/.test(block), block.slice(0, 120));
-})();
+       /html:root[^{]*\{[^}]*--mp-bg:\s*#16171b[^}]*--mp-ctl:\s*#6e727b[^}]*\}/.test(block) && /color-scheme: dark;/.test(block), block.slice(0, 120));
+}

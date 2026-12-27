@@ -2456,9 +2456,17 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const missing = kinds.filter(([k, c]) => !cc.includes(k + ": '" + c + "'")).map(([k]) => k);
     // twelve verdicts plus the neutral "Not graded" (REVIEW-UNGRADED)
     ok('REVIEW-10 (3.1.333): CLASS_COLOUR has every review.css verdict colour', kinds.length === 13 && !missing.length, missing);
-    const dark = declSrc(rsrc, 'EXPORT_RESET');
-    const darkMissing = kinds.map(([k]) => k).filter(k => !dark.includes('.rv-c-' + k + ' {'));
-    ok('REVIEW-10 (3.1.333): ...and the exported dark block covers them all', !darkMissing.length, darkMissing); }
+    // the file's own dark block, built from the same sheets the page loads
+    const c = vm.createContext({});
+    vm.runInContext(declSrc(rsrc, 'EXPORT_RESET') + '\n' + declSrc(rsrc, 'exportCss') + '\n' + declSrc(rsrc, 'EXPORT_CSS').replace('const ', 'var '), c);
+    const sheets = c.EXPORT_CSS.map(p => source(p.slice(1)));
+    const out = c.exportCss(sheets), at = out.lastIndexOf('@media (prefers-color-scheme: dark) {'), block = out.slice(at);
+    const rules = (text) => [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*html(?:\.dark|:root)[^{}]*)\{([^{}]*)\}/g)].map(m => [m[1].trim().replace(/html(\.dark|:root)/g, 'H'), m[2].trim()]);
+    const page = rules(sheets.join('\n'));
+    eq('an exported report has every dark rule of the page, in the same order', rules(block), page);
+    ok('...the 13 verdicts, the error line, the title badge and the page colours among them',
+       page.length > 20 && kinds.every(([k]) => new RegExp(`html:root \\.rv-c-${k}\\s+\\{ --rv-c: #\\w+; --rv-t: #`).test(block)) && /html:root \.rv-status\.rv-bad \{/.test(block)
+       && /html:root \.rv-player \.rv-p-title \{ color: #c9a227; \}/.test(block) && /html:root[^{]*\{[^}]*--mp-bg:\s*#16171b/.test(block), page.length); }
 // ---- audit 3.1.333 REVIEW-11/12/13: move count, think-time label, the rating a borrowed Maia gets back ----
 {
     const rsrc = reviewSource();
@@ -4474,9 +4482,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     ok('TRICKY-SHOW: the counts table puts that hover text on the Tricky row', /class="rv-kv rv-c-\$\{k\}"\$\{CLASS_TIP\[k\] \? ` title="\$\{esc\(CLASS_TIP\[k\]\(\)\)\}"` : ''\}/.test(declSrc(rj, 'renderCards')));
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     // contrast measured: #6a55e8 on white 5.2:1, #9a8af7 on the dark page (#16171b) 6.3:1; #7a66f4 is 4.2/4.3
-    ok('TRICKY-SHOW: review.css colours Tricky in light (#6a55e8) and dark (#9a8af7), and so does the export',
-       /^\.rv-c-tricky\s*\{ --rv-c: #6a55e8; --rv-t: #6a55e8; \}/m.test(css) && /^html\.dark \.rv-c-tricky\s*\{ --rv-c: #9a8af7; --rv-t: #9a8af7; \}/m.test(css)
-       && /\.rv-c-tricky \{ --rv-c: #9a8af7; --rv-t: #9a8af7; \}/.test(rj));
+    ok('TRICKY-SHOW: review.css colours Tricky in light (#6a55e8) and dark (#9a8af7)',
+       /^\.rv-c-tricky\s*\{ --rv-c: #6a55e8; --rv-t: #6a55e8; \}/m.test(css) && /^html\.dark \.rv-c-tricky\s*\{ --rv-c: #9a8af7; --rv-t: #9a8af7; \}/m.test(css));
     const g = vm.createContext({Core, esc: (s) => String(s), moveLabel: (m) => m.san, tr: (k, d) => d, phaseLabel: (k) => k, classLabel: (k) => ({tricky: 'Tricky', blunder: 'Blunder', best: 'Best'})[k], CLASS_LABEL: {tricky: 'Tricky', blunder: 'Blunder', best: 'Best'},
         CLASS_COLOUR: {tricky: '#6a55e8', blunder: '#b03030', best: '#2f7d41'}, document: {getElementById: () => null}, $: () => null,
         report: {positions: [{lines: [{cp: 0}]}, {lines: [{cp: 30}]}, {lines: [{cp: 20}]}, {lines: [{cp: -400}]}],
@@ -4722,10 +4729,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const fl = (sel) => (new RegExp(sel.replace(/\./g, '\\.') + '\\s*\\{ color: (#[0-9a-f]{6})').exec(css) || [])[1] || '#ffffff';
     const flags = [[fl('.rv-ev-notable'), '#f7f8f9'], [fl('.rv-ev-high'), '#f7f8f9'], [fl('html.dark .rv-ev-strong'), '#1c1e22'],
                    [fl('html.dark .rv-status.rv-bad'), '#16171b']].map(([c, bg]) => +ratio(c, bg).toFixed(2));
-    ok('SHOT-REVIEW-9: ...the fair-play flags and the dark error line are 4.5:1 or more too', flags.every(r => r >= 4.5), flags);
-    const exp = declSrc(rsrc, 'EXPORT_RESET');
-    const expMissing = dark.map(([k]) => k).filter(k => !new RegExp(`\\.rv-c-${k} \\{[^}]*--rv-t: #`).test(exp));
-    ok('SHOT-REVIEW-9: ...and the exported dark block sets the text shade for every class', dark.length === 13 && !expMissing.length, expMissing); }
+    ok('SHOT-REVIEW-9: ...the fair-play flags and the dark error line are 4.5:1 or more too', flags.every(r => r >= 4.5), flags); }
 // ---- audit 3.1.343 SHOT-REVIEW-5: each report grid collapses before its track minimums outgrow the column ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
@@ -4767,8 +4771,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
        contrast(tL, light.bg) >= 4.5 && contrast(tD, dark.bg) >= 4.5, [tL, tD]);
     const ring = (/border:\s*1px solid var\(--([\w-]+)\)/.exec(rule(css, '.rv-player .rv-p-dot')) || [])[1];
     const rings = [light, dark].map(t => contrast(t[ring.replace('mp-', '')], t.bg));
-    ok('SHOT-REVIEW-10: ...the dots\' ring is 3:1 or more on both pages (the white and black fills are not)', rings.every(r => r >= 3), [ring, rings]);
-    ok('SHOT-REVIEW-10: ...and the exported dark block keeps the gold', /\.rv-player \.rv-p-title \{ color: #c9a227; \}/.test(declSrc(rsrc, 'EXPORT_RESET'))); }
+    ok('SHOT-REVIEW-10: ...the dots\' ring is 3:1 or more on both pages (the white and black fills are not)', rings.every(r => r >= 3), [ring, rings]); }
 // ---- audit 3.1.343 SHOT-REVIEW-16: the board nav row wraps instead of squeezing its labels ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
@@ -5800,7 +5803,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
                              : id === 'rv-indicators' ? {outerHTML: ''} : null);
             const document = {documentElement: {lang: 'en'}, createElement: () => { let h = ''; return {set innerHTML(v) { h = v; }, get innerHTML() { return h; },
                 querySelector: () => null, querySelectorAll: (q) => (q === 'img[src]' ? [{src: 'p.svg'}] : [])}; }};
-            const EXPORT_CSS = ['a.css'], EXPORT_RESET = '', EXPORT_GRAPH = {}, EXPORT_CLOCK = {};
+            const EXPORT_CSS = ['a.css'], exportCss = String, EXPORT_GRAPH = {}, EXPORT_CLOCK = {};
             const buildGraphSvg = () => '', buildClockSvg = () => '', clockMoves = () => [];
             const inlineText = async () => { if (cssHook) { const h = cssHook; cssHook = null; h(); } return ''; };
             const inlineImage = async () => { if (imgHook) { const h = imgHook; imgHook = null; h(); } return 'data:x'; };
@@ -5854,7 +5857,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
                 const $ = (id) => (id === 'rv-report' ? {outerHTML: '<h3>Bericht</h3>'} : id === 'rv-indicators' ? {outerHTML: ''} : null);
                 const document = {documentElement: {lang: 'de'}, createElement: () => { let h = ''; return {set innerHTML(v) { h = v; }, get innerHTML() { return h; },
                     querySelector: () => null, querySelectorAll: () => []}; }};
-                const EXPORT_CSS = [], EXPORT_RESET = '', EXPORT_GRAPH = {}, EXPORT_CLOCK = {};
+                const EXPORT_CSS = [], exportCss = String, EXPORT_GRAPH = {}, EXPORT_CLOCK = {};
                 const buildGraphSvg = () => '', buildClockSvg = () => '', clockMoves = () => [];
                 const inlineText = async () => '', inlineImage = async () => 'data:x';
                 const playerName = (col) => col, esc = String, tr = (k, d) => d, moveLabel = (m) => m.san, shownClass = (m) => m.klass,
