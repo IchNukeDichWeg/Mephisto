@@ -4,6 +4,7 @@ const {fs, vm: nodeVm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource
 // general.js takes `t` off MephistoI18n once at its top; a context for one piece of it, given the one, has the other
 const vm = {...nodeVm, createContext: (o = {}) => nodeVm.createContext(o.MephistoI18n && !o.t ? Object.assign(o, {t: (...a) => o.MephistoI18n.t(...a)}) : o)};
 const {optionsShell} = require('../options-shell');
+const {moduleBody} = require('../fake-page');
 // one method of the General page's class, or of the class every settings page extends
 const generalMethod = (name) => methodSrc(generalSource(), 'GeneralSettings', name);
 const pageMethod = (name) => methodSrc(source('src/options/util/SettingsPage.js'), 'SettingsPage', name);
@@ -3248,9 +3249,8 @@ const G7 = (() => {
             MephistoI18n: i18n, MephistoConfig: settings, document: Object.assign({getElementById: () => null, querySelectorAll: () => [], addEventListener() {}}, doc)}, extra));
         c.MephistoI18n = {count: texts.count, ...c.MephistoI18n}; c.MephistoConfig = {__proto__: settings, ...c.MephistoConfig};
         c.self = c;
-        const body = generalSrc.replace(/^import .*$/mg, '').replace(/^export default (\{[\s\S]*\});/m, 'define($1);');
-        vm.runInContext('var __mod; const define = (m) => { __mod = m; }; const refreshLimitWarnings = () => {};'
-            + ' class SettingsPage { constructor() { this.formElements = []; this.handDrawn = []; } pullConfigValues() {} nameControls() {} };\n' + body, c);
+        vm.runInContext('var __mod; const __define = (m) => { __mod = m; }; const refreshLimitWarnings = () => {};'
+            + ' class SettingsPage { constructor() { this.formElements = []; this.handDrawn = []; } pullConfigValues() {} nameControls() {} };\n' + moduleBody(generalSrc).body, c);
         return {c, page: vm.runInContext('__mod.page', c), mod: vm.runInContext('__mod', c)};
     };
     // a slice of general.js between two exact anchors (the start anchor included)

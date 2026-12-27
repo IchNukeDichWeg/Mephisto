@@ -1,9 +1,9 @@
 import {SettingsPage} from "../../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../../util/limits.js";
+import {$, statusLine} from "../../../util/page.js";
 import {openSection} from "../../../util/contents.js";
 
-const {t} = MephistoI18n;
-const {count: groupDigits} = MephistoI18n;
+const {t, count: groupDigits} = MephistoI18n;
 
 // What a move losing `lossCp` from an equal position is worth, with lila's WinPercent.scala (PR #11148)
 // and AccuracyPercent.scala: 110cp = 10% win-drop, 230cp = 20%, 377cp = 30%, where the defaults sit.
@@ -33,7 +33,6 @@ const HUMANIZE_BANDS = [
 
 // run `fn` now and whenever one of `elems` changes
 function follow(elems, fn) { for (const e of elems) e.registerChangeListener(fn); fn(); }
-const $ = (id) => document.getElementById(id);
 const hideRow = (id, hide) => $(id)?.classList.toggle('hidden', hide);
 const showRow = (id, on) => { if ($(id)) $(id).style.display = on ? '' : 'none'; };
 
@@ -43,13 +42,6 @@ function offWord(input) {
     const word = Object.assign(document.createElement('span'), {className: 'set-unit'});
     input.closest('.set-ctl').prepend(word);
     return (off) => { word.textContent = off ? t('ui.off', 'Off') : ''; };
-}
-
-function statusLine(id) {
-    return (text, bad) => {
-        const el = document.getElementById(id);
-        if (el) { el.textContent = text || ''; el.style.color = bad ? 'var(--mp-bad)' : ''; }
-    };
 }
 
 // The Bot Tricks game list (bot-games.js). The pasted-PGN entry is always offered: the panel checks it.
