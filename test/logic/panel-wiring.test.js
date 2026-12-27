@@ -30,7 +30,7 @@ function panel(config = {}, more = {}) {
         own_book: 'old', tablebase_data: 'old', i18n: (k, d) => d, self: {MephistoPanel: {flipTurn: () => log.push('flipTurn')}}, setTimeout: f => { timers.set(++timer, f); return timer; }, clearTimeout: i => timers.delete(i), PANEL_BOOTED: true, read_arrow_opacity: () => 80, arrow_eval_side_of: v => v,
         resync_after_config_change: false, on_settled_change: (el, f) => el.addEventListener('change', f), our_side: () => 'white', is_remote: () => !!more.remote, effective_multipv: () => width.now, tb_show: () => st.config.tablebase_show,
         read_panel_style: () => more.style === undefined ? {opacity: 80, dock: 'left'} : more.style, keep_alive_wanted: () => false, request_remote_configure: (o) => { log.push('configure ' + JSON.stringify(o)); return Promise.resolve(); },
-        MephistoControls, MephistoI18n, MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, engineDefaults, liveEngine: e => e, theme: () => 'light', ARROW_PALETTES: ['default', 'colorblind', 'custom'], applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
+        MephistoControls, MephistoI18n, MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, engineDefaults, ARROW_COLORS: page.MephistoConfig.ARROW_COLORS, liveEngine: e => e, theme: () => 'light', ARROW_PALETTES: ['default', 'colorblind', 'custom'], applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
         // the page and the reload read the settings at this moment: a value written after them is lost
         push_config: () => { log.push('push'); P.pushed = {...st.config}; }, panel_reload: () => { log.push('reload'); P.reloaded = {...store}; }, stop_current_engine: () => { log.push('stop_current_engine'); P.stopped = {...store}; }, ...more.state};
     const P = {log, root, store, st, width, el: id => root.byId[id], fns: world(REAL, st), pushed: null, reloaded: null,
@@ -163,7 +163,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const L = panel({premove_plies: 2, grind_max_games: 0, forced_lines: 0, pv_walk_limit: 5, playstyle: 'quiet', rodent_personality: 'X'});
     L.live({premove_plies: 99, grind_max_games: -4, forced_lines: 12, compute_time: 3, pv_walk_limit: 0, playstyle: 'bogus', rodent_personality: ''});
     eq('LIVE: a value past its limits is held to them, and an unknown one is the default', ['premove_plies', 'grind_max_games', 'forced_lines', 'compute_time', 'pv_walk_limit', 'playstyle', 'rodent_personality'].map(k => L.st.config[k]), [5, 0, 5, 50, 5, 'balanced', '---']);
-    const known = L.fns.read_config(), live_keys = new Function(declSrc(src, 'ARROW_COLOR_KEYS') + declSrc(src, 'LIVE_CONFIG_KEYS') + '; return LIVE_CONFIG_KEYS')();
+    const known = L.fns.read_config(), live_keys = new Function('MephistoConfig', declSrc(src, 'ARROW_COLOR_KEYS') + declSrc(src, 'LIVE_CONFIG_KEYS') + '; return LIVE_CONFIG_KEYS')(page.MephistoConfig);
     eq('LIVE: every live setting is one that is read at boot (the hotkeys are read at each key press)', live_keys.filter(k => !(k in known)), ['hotkeys']);
 }
 // ---- the turn switch, the bot row, Detect ----
@@ -705,8 +705,8 @@ part('BOOT', async () => {
     eq('BOOT: a message with an answer keeps the line open for it; a failure is an answer too', [await say(() => Promise.resolve('V')), await say(() => Promise.reject(new Error('bad'))), await say(() => undefined), await say(() => 'plain')], [[true, ['V']], [true, [{error: 'bad'}]], [null, []], [null, []]]);
 });
 {
-    const read = (stored = {}) => world(['read_config', 'DEFAULT_ENGINE', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time'], {log: [], read_arrow_opacity: () => 80, arrow_eval_side_of: v => v, MephistoConfig: {get: k => stored[k] ?? null, defaultThreads: () => 4, engineDefaults, theme: () => 'dark', ARROW_PALETTES: ['default', 'colorblind', 'custom']}}).read_config();
-    const key = new Function(declSrc(src, 'ARROW_COLOR_KEYS') + '; return ARROW_COLOR_KEYS')()[0], col = v => read(v === undefined ? {} : {[key]: v})[key];
+    const read = (stored = {}) => world(['read_config', 'DEFAULT_ENGINE', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time'], {log: [], read_arrow_opacity: () => 80, arrow_eval_side_of: v => v, MephistoConfig: {get: k => stored[k] ?? null, defaultThreads: () => 4, engineDefaults, theme: () => 'dark', ARROW_COLORS: page.MephistoConfig.ARROW_COLORS, ARROW_PALETTES: ['default', 'colorblind', 'custom']}}).read_config();
+    const key = 'arrow_color_line1', col = v => read(v === undefined ? {} : {[key]: v})[key];
     eq('CONFIG: an arrow colour is read; a missing or damaged one is the default', [col('"#112233"'), col(), col('{bad')], ['#112233', '', '']);
     const eng = v => read({engine: v}).engine; eq('CONFIG: an engine that is gone, or not a name at all, is the default one', [eng('"maia3"'), eng('"lc0"'), eng('5'), read().engine], ['maia3', 'stockfish-19-nnue', 'stockfish-19-nnue', 'stockfish-19-nnue']);
     const pick = (k, vals) => vals.map(v => read(v === undefined ? {} : {[k]: v})[k]);

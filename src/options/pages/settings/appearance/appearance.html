@@ -1,8 +1,3 @@
-<ul id="toc">
-    <li><a data-i18n="set.board_and_pieces" href="#board_and_pieces">Board and pieces</a></li>
-    <li><a data-i18n="set.arrow_colours" href="#arrow_colours">Arrow colours</a></li>
-    <li><a data-i18n="set.language" href="#language">Language</a></li>
-</ul>
 <div id="form_container" class="set-page">
     <div class="set-filter-bar">
         <div class="set-filter">
@@ -14,6 +9,24 @@
             title="Shows only the settings that differ from their defaults, each with a Reset.">Changed only</button>
     </div>
     <p id="settings_filter_none" class="set-note" hidden data-i18n="set.filter_none">No setting on this page matches this search.</p>
+    <section id="interface" class="set-sec">
+        <h3 data-i18n="set.sec.interface" class="set-h">Interface</h3>
+        <div class="set-row">
+            <div class="set-lbl" data-i18n-help="set.tip.theme"><span data-i18n="set.theme">Theme</span></div>
+            <div class="set-ctl">
+                <select id="theme_select">
+                    <option value="light" data-i18n="set.theme.light">Light</option>
+                    <option value="dark" data-i18n="set.theme.dark">Dark</option>
+                    <option value="system" data-i18n="set.theme.system">System</option>
+                </select>
+            </div>
+        </div>
+        <div class="set-row">
+            <div class="set-lbl" data-i18n-help="set.tip.language"><span data-i18n="set.language">Language</span></div>
+            <div class="set-ctl"><select id="language_select"></select></div>
+        </div>
+    </section>
+    <svg id="look_preview" viewBox="0 0 4 4" aria-hidden="true"></svg>
     <section id="board_and_pieces" class="set-sec">
         <h3 data-i18n="set.board_and_pieces" class="set-h">Board and pieces</h3>
         <div class="set-row">
@@ -61,16 +74,6 @@
             <div class="set-lbl" data-i18n-help="set.tip.coordinates"><span data-i18n="set.coordinates">Coordinates</span></div>
             <div class="set-ctl"><input id="coordinates_checkbox" type="checkbox" class="set-cb"></div>
         </div>
-        <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.theme"><span data-i18n="set.theme">Theme</span></div>
-            <div class="set-ctl">
-                <select id="theme_select">
-                    <option value="light" data-i18n="set.theme.light">Light</option>
-                    <option value="dark" data-i18n="set.theme.dark">Dark</option>
-                    <option value="system" data-i18n="set.theme.system">System</option>
-                </select>
-            </div>
-        </div>
     </section>
     <section id="arrow_colours" class="set-sec">
         <h3 data-i18n="set.arrow_colours" class="set-h">Arrow colours</h3>
@@ -84,120 +87,17 @@
                 </select>
             </div>
         </div>
+        <div class="set-row">
+            <div class="set-lbl" data-i18n-help="set.tip.arrow_opacity"><span data-i18n="set.arrow_opacity">Arrow Opacity</span></div>
+            <div class="set-ctl">
+                <input id="arrow_opacity_range" type="range" min="1" max="100" step="1">
+                <span class="value set-val"></span>
+                <span class="set-unit">%</span>
+            </div>
+        </div>
         <p id="arrow_custom_hint" class="set-note" hidden data-i18n="set.filter_via_custom">Choose Custom under Arrow Palette to edit the
             arrow colours.</p>
-        <div id="arrow_custom_block" class="hidden" data-filter-via="arrow_palette_row" data-filter-hint="arrow_custom_hint">
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_line1"><span data-i18n="set.arrow_color_line1">Line 1 Arrow</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_line1_picker" type="color" value="#0a5bd3" class="set-color-swatch"> <input id="arrow_color_line1_input" type="text" placeholder="#0a5bd3" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_line2"><span data-i18n="set.arrow_color_line2">Line 2 Arrow</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_line2_picker" type="color" value="#0f9d58" class="set-color-swatch"> <input id="arrow_color_line2_input" type="text" placeholder="#0f9d58" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_line3"><span data-i18n="set.arrow_color_line3">Line 3 Arrow</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_line3_picker" type="color" value="#e0a400" class="set-color-swatch"> <input id="arrow_color_line3_input" type="text" placeholder="#e0a400" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_line4"><span data-i18n="set.arrow_color_line4">Line 4 Arrow</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_line4_picker" type="color" value="#e8710a" class="set-color-swatch"> <input id="arrow_color_line4_input" type="text" placeholder="#e8710a" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_line5"><span data-i18n="set.arrow_color_line5">Line 5 Arrow</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_line5_picker" type="color" value="#9333ea" class="set-color-swatch"> <input id="arrow_color_line5_input" type="text" placeholder="#9333ea" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_forced_ours"><span data-i18n="set.arrow_color_forced_ours">Forced Line (Yours)</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_forced_ours_picker" type="color" value="#d81b8c" class="set-color-swatch"> <input id="arrow_color_forced_ours_input" type="text" placeholder="#d81b8c" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_forced_theirs"><span data-i18n="set.arrow_color_forced_theirs">Forced Line (Theirs)</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_forced_theirs_picker" type="color" value="#00a693" class="set-color-swatch"> <input id="arrow_color_forced_theirs_input" type="text" placeholder="#00a693" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_pv_walk"><span data-i18n="set.arrow_color_pv_walk">PV Arrows</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_pv_walk_picker" type="color" value="#8f8f8f" class="set-color-swatch"> <input id="arrow_color_pv_walk_input" type="text" placeholder="#8f8f8f" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_human_reply"><span data-i18n="set.arrow_color_human_reply">Human Reply Arrow</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_human_reply_picker" type="color" value="#a8657f" class="set-color-swatch"> <input id="arrow_color_human_reply_input" type="text" placeholder="#a8657f" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_safety_net"><span data-i18n="set.arrow_color_safety_net">Safety Net Arrows</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_safety_net_picker" type="color" value="#4c9f70" class="set-color-swatch"> <input id="arrow_color_safety_net_input" type="text" placeholder="#4c9f70" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_threat"><span data-i18n="set.arrow_color_threat">Threat Arrow</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_threat_picker" type="color" value="#bf0000" class="set-color-swatch"> <input id="arrow_color_threat_input" type="text" placeholder="#bf0000" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_book"><span data-i18n="set.arrow_color_book">Book Arrows</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_book_picker" type="color" value="#14b8a6" class="set-color-swatch"> <input id="arrow_color_book_input" type="text" placeholder="#14b8a6" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_refute"><span data-i18n="set.arrow_color_refute">Refutation Arrows</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_refute_picker" type="color" value="#d1495b" class="set-color-swatch"> <input id="arrow_color_refute_input" type="text" placeholder="#d1495b" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_human_error"><span data-i18n="set.arrow_color_human_error">Human Error Arrow</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_human_error_picker" type="color" value="#a0522d" class="set-color-swatch"> <input id="arrow_color_human_error_input" type="text" placeholder="#a0522d" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-            <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.arrow_color_tb"><span data-i18n="set.arrow_color_tb">Tablebase Arrow</span></div>
-                <div class="set-ctl">
-                    <span class="set-color"><input id="arrow_color_tb_picker" type="color" value="#f59e0b" class="set-color-swatch"> <input id="arrow_color_tb_input" type="text" placeholder="#f59e0b" maxlength="7" class="set-color-hex"></span>
-                </div>
-            </div>
-        </div>
-        <div class="set-adv" data-adv="arrow_colours">
-            <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="arrow_colours_adv"><i aria-hidden="true"></i><span data-i18n="set.advanced">Advanced</span></button>
-            <div class="set-adv-body" id="arrow_colours_adv" hidden>
-                <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.arrow_opacity"><span data-i18n="set.arrow_opacity">Arrow Opacity</span></div>
-                    <div class="set-ctl">
-                        <input id="arrow_opacity_range" type="range" min="1" max="100" step="1">
-                        <span class="value set-val"></span>
-                        <span class="set-unit">%</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-    <section id="language" class="set-sec">
-        <h3 data-i18n="set.language" class="set-h">Language</h3>
-        <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.language"><span data-i18n="set.language">Language</span></div>
-            <div class="set-ctl"><select id="language_select"></select></div>
-        </div>
+        <div id="arrow_custom_block" class="hidden" data-filter-via="arrow_palette_row" data-filter-hint="arrow_custom_hint"></div>
     </section>
     <div class="set-row set-btnrow">
         <button data-i18n="set.restore_defaults" id="reset_btn" type="button" class="set-btn set-btn-bad">Restore Defaults</button>

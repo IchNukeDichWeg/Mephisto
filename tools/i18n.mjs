@@ -15,7 +15,7 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'sr
 const LOCALES = SRC + '/i18n/locales/';
 
 // built at run time: 'hk.' + action, `set.verdict.${k}` and the like. A family counts only while src builds it.
-const FAMILIES = ['hk.', 'set.verdict.', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.', 'piece.'];
+const FAMILIES = ['hk.', 'set.verdict.', 'set.arrow_color_', 'set.tip.arrow_color_', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.', 'piece.'];
 // quoted names in src that look like keys and are none: two storage keys and a CSS selector
 const NO_KEYS = ['ui.pnl.box', 'ui.sp.cache', 'piece.anim'];
 const ATTRS = {'data-i18n-tip': 'data-tooltip', 'data-i18n-title': 'title', 'data-i18n-ph': 'placeholder', 'data-i18n-aria': 'aria-label'};
@@ -111,7 +111,7 @@ export function problems(tables, sources) {
     const all = Object.values(sources).join('\n'), named = new Set(all.match(/\w+(?:\.\w+)+/g));
     const heads = new Set(Object.keys(en).map(k => k.split('.')[0]));
     for (const [f, s] of Object.entries(sources)) {
-        for (const m of s.matchAll(/data-i18n(?:-\w+)?="([^"]*)"/g)) if (!(m[1] in en)) bad.push(`${f}: ${m[1]} is not in en.json`);
+        for (const m of s.matchAll(/data-i18n(?:-\w+)?="([^"$]*)"/g)) if (!(m[1] in en)) bad.push(`${f}: ${m[1]} is not in en.json`);
         if (f.endsWith('.html')) for (const e of htmlEdits(s, en)) bad.push(`${f}: the English of ${e.key} is not en.json's`);
         else {
             // at a call or in a table: a quoted name that starts like a key has to be one

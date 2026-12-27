@@ -243,6 +243,15 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         const clash = all.filter(c => line.has(c));
         if (!clash.length) console.log('ok   forced ramps + walk grey share no hex with LINE_COLORS');
         else { fails++; console.log('FAIL colour clash with LINE_COLORS: ' + clash.join(' ')); }
+        // Appearance shows the colours of config-store's table as the shipped ones: the panel must draw those
+        const shipped = Object.fromEntries([...fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8').split('ARROW_COLORS: {')[1].split('}')[0].matchAll(/arrow_color_(\w+): '(#\w+)'/g)].map(m => [m[1], m[2]]));
+        const own = (name) => parse(new RegExp(`const ${name}\\s*=\\s*([^;]+);`).exec(src)[1]);
+        const drawn = {...Object.fromEntries(own('LINE_COLORS').map((c, i) => ['line' + (i + 1), c])), forced_ours: own('FORCED_COLORS_OURS')[0], forced_theirs: own('FORCED_COLORS_THEIRS')[0],
+            pv_walk: own('PV_WALK_COLOR')[0], refute: own('REFUTE_COLOR')[0], human_error: own('HUMAN_ERROR_COLOR')[0], book: own('BOOK_COLORS')[0], tb: own('TB_COLOR')[0]};
+        for (const k of ['threat', 'human_reply', 'safety_net']) drawn[k] = [...new Set([...src.matchAll(new RegExp(`'arrow_color_${k}', '(#\\w+)'`, 'g'))].map(m => m[1]))].join();
+        const off = Object.keys({...shipped, ...drawn}).filter(k => shipped[k] !== drawn[k]);
+        if (!off.length) console.log('ok   the panel draws each arrow family in the shipped colour Appearance names');
+        else { fails++; console.log('FAIL the panel and Appearance name other colours for: ' + off.join(' ')); }
     }
 }
 
@@ -8838,16 +8847,13 @@ const G1 = (() => {
     // ---- wiring
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
-    const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
     ok('Suggest a Human Error is OFF by default (page and panel), has its settings row, and applies live to an open panel',
        /registerFormElement\('human_error', '[^']+:', 'checkbox', false\)/.test(gj) && /id="human_error_checkbox"/.test(gh)
        && /data-i18n-help="set\.tip\.human_error"/.test(gh) && /data-i18n="set\.human_error"/.test(gh)
        && /\.\.\.Object\.fromEntries\(\[[^\]]*'human_error'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc) && /'human_error'/.test(live));
-    ok('...its arrow colour is a real family: in ARROW_COLOR_KEYS, with a picker and a default on the Appearance page',
-       /ARROW_COLOR_KEYS = \[[^\]]*'arrow_color_human_error'/.test(psrc) && /id="arrow_color_human_error_picker"/.test(ah)
-       && /\['arrow_color_human_error', '#a0522d'\]/.test(aj) && /HUMAN_ERROR_COLOR = '#a0522d'/.test(psrc));
+    ok('...its arrow colour is a real family: in the table of the shipped colours',
+       /arrow_color_human_error: '#a0522d'/.test(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8')));
     const keys = ['set.human_error', 'set.tip.human_error', 'panel.msg.human_error', 'panel.human_error.inaccuracy', 'panel.human_error.mistake',
                   'panel.human_error.blunder', 'set.arrow_color_human_error', 'set.tip.arrow_color_human_error'];
     const dir = ROOT + '/src/i18n/locales/', files = fs.readdirSync(dir);
@@ -13478,7 +13484,7 @@ const G1 = (() => {
             var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, last_eval_string = 'S', fourpc = false, fourpc_board_shown = () => fourpc, arrow_eval_side_of = (x) => x, ours = true, our_turn_now = () => ours;
             var chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}}, PANEL_ROOT = {getElementById: (id) => (id === 'evaluation' ? row : null)};
             ${spies.map(n => `function ${n}(...a) { log.push([${JSON.stringify(n)}, ...a].join(' ')); }`).join('\n')}
-            ${declSrc(psrc, 'ARROW_COLOR_KEYS')}\n${live}
+            const ARROW_COLOR_KEYS = Array.from({length: 15}, (_, i) => 'arrow_color_' + i);\n${live}
             ${watch_src(psrc)}
             ${declsOf(psrc, ['html_of', 'set_html', 'DISPLAY_REPAINT_MS', 'display_repaint_timer', 'schedule_display_repaint', 'repaint_display'])}
             watch_config_changes();`, c);

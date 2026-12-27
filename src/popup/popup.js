@@ -2536,11 +2536,7 @@ const PV_WALK_COLOR = '#8f8f8f';
 
 // User arrow colours (Appearance): '#rrggbb' per family, junk falls back to the default; the forced
 // ramps derive their shades from the base.
-const ARROW_COLOR_KEYS = ['arrow_color_line1', 'arrow_color_line2', 'arrow_color_line3',
-    'arrow_color_line4', 'arrow_color_line5', 'arrow_color_forced_ours',
-    'arrow_color_forced_theirs', 'arrow_color_pv_walk', 'arrow_color_threat', 'arrow_color_book',
-    'arrow_color_human_reply', 'arrow_color_safety_net', 'arrow_color_tb', 'arrow_color_refute',
-    'arrow_color_human_error'];
+const ARROW_COLOR_KEYS = Object.keys(MephistoConfig.ARROW_COLORS);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 // The palette (Appearance) decides which colours count: Default = shipped, Colour-blind = config-store's
 // table, Custom = the stored keys (kept under every palette, ignored only here).

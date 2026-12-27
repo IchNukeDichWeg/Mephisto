@@ -529,6 +529,7 @@
   "set.sec.timing_humanize": "Timing and Humanize",
   "set.sec.system": "Updates and diagnostics",
   "set.sec.backup": "Backup",
+  "set.sec.interface": "Interface",
   "set.verbose_logging": "Verbose Logging",
   "set.tip.the_trace_is_normally_quiet": "The trace is normally quiet while the game tab is focused, so ordinary play does not fill the console. That is the right default and the wrong thing to have to guess at: turn this on to see every decision as it happens, in the service worker's console. Costs nothing but noise.",
   "set.note.the_panel_s_clipboard_button": "The button above - and <b>D</b> on the game page, rebindable under Hotkeys - copies a report you can paste straight into a bug report: version, engine, what was detected, why the last move was or was not played (from the game page only: this page has no panel to ask), and the last 200 trace lines. It deliberately carries <b>no addresses and nothing that identifies you</b> - no full URL, no query string, no extension id.",

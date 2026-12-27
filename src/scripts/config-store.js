@@ -277,6 +277,16 @@
         // per family. Tablebase, refutation and forced-theirs picked by worst CIELAB distance under
         // simulated deutan/protan/tritan vision (Machado 2009): >= 33, >= 31, and 5 -> 23.
         ARROW_PALETTES: ['default', 'colorblind', 'custom'],
+        // every arrow family and its shipped colour, in the order of the rows on Appearance
+        ARROW_COLORS: {
+            arrow_color_line1: '#0a5bd3', arrow_color_line2: '#0f9d58', arrow_color_line3: '#e0a400',
+            arrow_color_line4: '#e8710a', arrow_color_line5: '#9333ea',
+            arrow_color_forced_ours: '#d81b8c', arrow_color_forced_theirs: '#00a693',
+            arrow_color_pv_walk: '#8f8f8f', arrow_color_human_reply: '#a8657f',
+            arrow_color_safety_net: '#4c9f70', arrow_color_threat: '#bf0000',
+            arrow_color_refute: '#d1495b', arrow_color_human_error: '#a0522d',
+            arrow_color_book: '#14b8a6', arrow_color_tb: '#f59e0b',
+        },
         ARROW_COLORBLIND: {
             arrow_color_line1: '#0072b2', arrow_color_line2: '#009e73', arrow_color_line3: '#e69f00',
             arrow_color_line4: '#56b4e9', arrow_color_line5: '#cc79a7',

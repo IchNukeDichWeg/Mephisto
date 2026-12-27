@@ -450,12 +450,8 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const path = require('path');
     const htmls = ['src/popup/popup.html', ...fs.readdirSync(path.join(ROOT, 'src/options/pages/settings')).map(d => `src/options/pages/settings/${d}/${d}.html`)]
         .filter(p => fs.existsSync(path.join(ROOT, p)));
-    const ap = fs.readFileSync(path.join(ROOT, 'src/options/pages/settings/appearance/appearance.html'), 'utf8');
     const gen = fs.readFileSync(path.join(ROOT, 'src/options/pages/settings/general/general.html'), 'utf8');
     const tipFor = (src, label) => (src.match(new RegExp(`data-i18n-help="([^"]+)"[^>]*><span data-i18n="${label.replace(/\./g, '\\.')}"`)) || [])[1];
-    ok('OPT-10: Line 1-3 Arrow rows use their own tips',
-        [1, 2, 3].every(i => tipFor(ap, `set.arrow_color_line${i}`) === `set.tip.arrow_color_line${i}`),
-        [1, 2, 3].map(i => tipFor(ap, `set.arrow_color_line${i}`)));
     ok('OPT-10: Threads and Memory rows use the threads and memory tips',
         tipFor(gen, 'panel.threads') === 'panel.tip.threads' && tipFor(gen, 'panel.memory') === 'panel.tip.memory',
         [tipFor(gen, 'panel.threads'), tipFor(gen, 'panel.memory')]);
@@ -1114,13 +1110,8 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 })().catch(e => { fails++; console.log('FAIL GAP-03 threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 APPEARANCE-1: the colour-blind palette gives every arrow family its own colour ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
-    // the table moved to config-store.js when the button became the Arrow Palette select (SIMP-PAL)
     const csrc = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const CB = vm.runInNewContext('(' + /ARROW_COLORBLIND: (\{[\s\S]*?\}),/.exec(csrc)[1] + ')');
-    const fams = [...aj.matchAll(/\['(arrow_color_\w+)', '#[0-9a-f]{6}'\]/g)].map(m => m[1]);
-    ok('APPEARANCE-1: the palette sets exactly the families the page has', fams.length === 15
-       && Object.keys(CB).sort().join() === fams.sort().join(), Object.keys(CB));
     const by = {};
     for (const [k, v] of Object.entries(CB)) (by[v.toLowerCase()] ||= []).push(k);
     const dup = Object.values(by).filter(ks => ks.length > 1);
@@ -1657,17 +1648,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         updates: ['updates | auto_update update_check_btn', 'diagnostics | verbose_log copy_diag_btn', 'backup | export_btn']});
     eq('LAYOUT: ...and every entry leads to the section of its name', [...gh.matchAll(/<li><a data-i18n="[\w.]+" href="#(\w+)">/g)].map(m => m[1]), Object.keys(got));
     ok('LAYOUT: no control stands twice', [...gh.matchAll(/ id="(\w+)"/g)].every((m, i, all) => all.findIndex(x => x[1] === m[1]) === i));
-}
-// ---- SIMP-MOVE: Arrow Opacity is on Appearance ----
-{
-    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
-    const gj = generalSource();
-    ok('SIMP-MOVE: Arrow Opacity lives with the arrow colours on Appearance, bound there and not on General',
-       /<section id="arrow_colours"[\s\S]*id="arrow_opacity_range"[\s\S]*<\/section>\s*<section id="language"/.test(ah)
-       && /registerFormElement\('arrow_opacity', 'Arrow Opacity:', 'range', 75\)/.test(aj)
-       && !/arrow_opacity/.test(gh + gj));
 }
 // ---- SIMP-BUDGET: the settings page's Search Budget is one row, like the panel's ----
 {
@@ -2505,7 +2485,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const listeners = {};
     const sel = (id) => ({ id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, setAttribute() {}, classList: { toggle() {} } });
     const ctx = {
-        console,
+        console, buildColorRows() {}, wireColorRow() {}, paintPreview() {}, MephistoConfig: {ARROW_COLORS: {}},
         MephistoI18n: { LANGUAGES: [], DEFAULT_LANG: 'en' },
         document: {
             getElementById: (id) => sel(id),
@@ -3925,16 +3905,6 @@ const G7 = (() => {
     ok('SIMP-PAL: the forced ramps follow the palette too, and an open panel picks a new palette up live',
        /const base = palette_color\(ours \? 'arrow_color_forced_ours' : 'arrow_color_forced_theirs'\);/.test(psrc)
        && /\.\.\.ARROW_COLOR_KEYS, 'arrow_palette',/.test(psrc) && /arrow_palette: choice\('arrow_palette', MephistoConfig\.ARROW_PALETTES \|\| \[\], 'default'\),/.test(psrc));
-    const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
-    const blk = ah.slice(ah.indexOf('<div id="arrow_custom_block"'), ah.indexOf('<div class="set-adv" data-adv="arrow_colours">'));
-    ok('SIMP-PAL: one select row; the fifteen pickers sit in the Custom block; the Apply button is gone; Arrow Opacity is under Advanced',
-       /<select id="arrow_palette_select">\s*<option value="default"[^>]*>[^<]*<\/option>\s*<option value="colorblind"[^>]*>[^<]*<\/option>\s*<option value="custom"/.test(ah)
-       && (blk.match(/type="color"/g) || []).length === 15 && !/arrow_colorblind|set\.apply/.test(ah + aj)
-       && /<div class="set-adv-body" id="arrow_colours_adv" hidden>[\s\S]*id="arrow_opacity_range"/.test(ah));
-    ok('SIMP-PAL: the page registers the palette and shows the block only under Custom',
-       /registerFormElement\('arrow_palette', 'Arrow Palette:', 'select', 'default'\)/.test(aj)
-       && /getElementById\('arrow_custom_block'\)\?\.classList\.toggle\('hidden', palette\.getValue\(\) !== 'custom'\)/.test(aj));
 }
 // ---- SIMP-DETAIL: one Panel Detail preset over the four display-only switches; any other mix reads Custom ----
 {
@@ -4335,15 +4305,6 @@ const G7 = (() => {
 }
 
 {
-    // VIS-CSS-29: section headings are sentence case ("Arrow colours" on the same page); this was the one
-    // Title Case heading, in the page and in its section nav.
-    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
-    const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
-    ok('VIS-CSS-29: the Appearance heading reads "Board and pieces", in en.json, the heading and the section nav',
-       en['set.board_and_pieces'] === 'Board and pieces' && (ah.match(/>Board and pieces</g) || []).length === 2 && !/Board and Pieces/.test(ah), en['set.board_and_pieces']);
-}
-
-{
     // VIS-I18N-17 follow-up: in ko and hi the panel name is an adverb/adjective ('인간처럼', 'मानवीय'), so the
     // Humanize model tip has to quote it before it can be the sentence's subject: bare '인간처럼이' is not Korean.
     // ja and ru already quote it (「人間らしく」が, «Очеловечить»).
@@ -4403,7 +4364,7 @@ const G7 = (() => {
         const cls = new Set(shipped);
         const block = {classList: {toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}};
         const stub = (id) => ({id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, setAttribute() {}, classList: {toggle() {}}});
-        const ctx = {console, MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en'},
+        const ctx = {console, buildColorRows() {}, wireColorRow() {}, paintPreview() {}, MephistoConfig: {ARROW_COLORS: {}}, MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en'},
             document: {getElementById: (id) => id === 'arrow_custom_block' ? block : stub(id), querySelectorAll: () => []},
             window: {},
             Base: class { registerFormElement(name) { return {name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? pal : '', registerChangeListener() {}}; } }};
@@ -4420,7 +4381,7 @@ const G7 = (() => {
 {
     // the panel draws only #rrggbb; '#f00' or 'red' was stored, the swatch jumped to the shipped colour
     // and the arrow kept it, with nothing saying why
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/color-rows.js', 'utf8');
     const el = (id) => ({id, value: '', title: '', attrs: {}, on: {}, options: [{}], add() {}, classList: {toggle() {}},
         setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; },
         addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); },
@@ -4428,21 +4389,19 @@ const G7 = (() => {
     const els = {};
     const saves = [];
     const doc = {activeElement: null, getElementById: (id) => els[id] || (els[id] = el(id)), querySelectorAll: () => []};
-    const ctx = {console, Event: class { constructor(type) { this.type = type; } },
-        MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en', t: (k, d) => d},
-        document: doc, window: {},
-        Base: class { registerFormElement(name) {
-            const e = doc.getElementById(name + '_input');
-            if (name.startsWith('arrow_color_')) e.addEventListener('input', () => saves.push([name, e.value]));
-            return {name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? 'custom' : '',
-                registerChangeListener: (fn) => { if (name.startsWith('arrow_color_')) e.addEventListener('input', fn); }}; } }};
+    const ctx = vm.createContext({Event: class { constructor(type) { this.type = type; } }, document: doc,
+        MephistoI18n: {t: (k, d) => d}, MephistoConfig: {ARROW_COLORS: {arrow_color_threat: '#bf0000'}}});
+    const text = doc.getElementById('arrow_color_threat_input'), picker = doc.getElementById('arrow_color_threat_picker');
+    text.addEventListener('input', () => saves.push(['arrow_color_threat', text.value]));
     let err = null;
-    try { new (vm.runInNewContext('(class extends Base {\n' + methodSrc(aj, 'AppearanceSettings', 'init') + '\n})', ctx))().init(); } catch (e) { err = String(e); }
-    const text = els.arrow_color_threat_input, picker = els.arrow_color_threat_picker;
+    try {
+        vm.runInContext(aj.replace(/^import .*$/m, '').replace(/^export /gm, ''), ctx);
+        ctx.wireColorRow('arrow_color_threat', {registerChangeListener: (fn) => text.addEventListener('input', fn)});
+    } catch (e) { err = String(e); }
     const type = (v) => { doc.activeElement = text; text.value = v; text.dispatchEvent(new ctx.Event('input')); };
     const leave = () => { doc.activeElement = null; text.dispatchEvent(new ctx.Event('change')); };
     const state = () => ({v: text.value, picker: picker.value, bad: text.getAttribute('aria-invalid'), tip: !!text.title});
-    ok('SHOT-SMALLPAGES-8: init runs with the hex fields wired', !err && !!text && !!text.on.change, err);
+    ok('SHOT-SMALLPAGES-8: the row runs with the hex fields wired', !err && !!text && !!text.on.change, err);
     const got = {};
     type('#f00'); got.typing = state();
     leave(); got.short = state(); got.saved = saves.filter(s => s[0] === 'arrow_color_threat').pop();

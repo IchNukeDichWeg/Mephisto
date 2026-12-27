@@ -11,8 +11,9 @@ const html = read('src/options/pages/settings/general/general.html');
 const strip = (src) => src.replace(/^import \{[^}]+\} from "[^"]+";$/gm, '').replace(/^export /gm, '');
 
 const idle = new Proxy({}, {get: (t, k) => (k === 'then' ? undefined : async () => null)});
-function boot(stored = {}) {
-    const P = fakePage(html);
+function boot(stored = {}, page = 'general') {
+    const at = `src/options/pages/settings/${page}/`;
+    const P = fakePage(page === 'general' ? html : read(at + page + '.html'));
     const win = fakeWindow({mephistoApplyLanguage: async () => {}});
     const warned = [];
     const store = {...stored};
@@ -32,8 +33,8 @@ function boot(stored = {}) {
     c.self = c; c.globalThis = c;
     for (const f of ['src/scripts/config-store.js', 'src/i18n/i18n.js', 'src/scripts/bot-games.js'])
         vm.runInContext(read(f), c, {filename: f});
-    const {body} = moduleBody(generalSource());
-    vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/rows.js'))}\nbuildRows(document);\n})();`, c, {filename: 'rows.js'});
+    const {body} = moduleBody(page === 'general' ? generalSource() : strip(read(at + 'color-rows.js')) + '\n' + strip(read(at + 'board-preview.js')) + '\n' + read(at + page + '.js'));
+    vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/rows.js'))}\nglobalThis.buildRows = buildRows; buildRows(document);\n})();`, c, {filename: 'rows.js'});
     vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/limits.js'))}\n${strip(read('src/options/util/contents.js'))}\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
         c, {filename: 'general.js'});
     return {P, win, c, chrome, warned, store};
@@ -209,11 +210,41 @@ function boot(stored = {}) {
     eq('SETTINGS-WIRE: Playstyle shows for Stockfish and hides for stockfish.online', [playRow(B.P), playRow(E.P)], [false, true]);
 })().catch(e => { fails++; console.log('FAIL SETTINGS-WIRE threw: ' + (e && e.stack || e)); });
 
+// ---- Appearance: a row for every arrow family, and a board that shows the settings ----
+(async () => {
+    const {P, c, warned} = boot({arrow_palette: '"custom"', arrow_color_line1: '"#123456"', arrow_color_threat: '"red"'}, 'appearance');
+    await c.__page.onInit();
+    const families = Object.keys(c.MephistoConfig.ARROW_COLORS), board = P.byId.look_preview;
+    eq('APPEARANCE: a swatch, a field, a name and a help for every arrow family, in the order of the table, and nothing warns',
+        [P.all.filter(e => e.classes.has('set-color-hex')).map(e => e.id.replace('_input', '')), P.all.filter(e => e.classes.has('set-color-swatch')).length,
+         P.byId.arrow_custom_block.descendants().map(e => e.dataset.i18n).filter(k => k?.startsWith('set.')).sort(), warned],
+        [families, 15, families.flatMap(k => ['set.' + k, 'set.tip.' + k]).sort(), []]);
+    eq('APPEARANCE: the colour-blind table has a colour for the same families', Object.keys(c.MephistoConfig.ARROW_COLORBLIND).sort(), [...families].sort());
+    const arrows = () => [...board.innerHTML.matchAll(/data-key="(\w+)" fill="([^"]+)"/g)].map(m => m[2]);
+    const shown = {custom: arrows()};
+    const set = (id, v) => { const e = P.byId[id]; if (typeof v === 'boolean') e.checked = v; else e.value = v; e.fire('change'); e.fire('input'); };
+    for (const v of ['colorblind', 'default']) { set('arrow_palette_select', v); shown[v] = arrows(); }
+    eq('APPEARANCE: the board draws its arrows in the palette chosen; a colour that is none is the shipped one', shown,
+        {custom: ['#123456', '#0f9d58', '#bf0000'], colorblind: ['#0072b2', '#009e73', '#d55e00'], default: ['#0a5bd3', '#0f9d58', '#bf0000']});
+    const before = board.innerHTML;
+    set('pieces_select', 'neo.png'); set('board_select', '_8-bit'); set('coordinates_checkbox', true); set('arrow_opacity_range', '40');
+    const now = board.innerHTML, has = (h) => [/chesspieces\/neo\/wK\.png/, /previews\/8-bit\.png/, />d<\/text>/, /opacity="0\.4"/].map(r => r.test(h));
+    eq('APPEARANCE: ...and the pieces, the board, the coordinates and the opacity', [has(before), has(now)], [[false, false, false, false], [true, true, true, true]]);
+    const file = (href) => fs.existsSync(require('path').join(__dirname, '../..', href));
+    const missing = [];
+    for (const id of ['pieces_select', 'board_select']) for (const o of P.byId[id].options) {
+        set(id, o.value); missing.push(...[...board.innerHTML.matchAll(/href="([^"]+)"/g)].map(m => m[1]).filter(h => !file(h)));
+    }
+    eq('APPEARANCE: every piece set and every board has its pictures', missing, []);
+})().catch(e => { fails++; console.log('FAIL APPEARANCE threw: ' + (e && e.stack || e)); });
+
 // ---- every control of the pages with settings rows has a name, not only a value ----
 (async () => {
     const src = strip(read('src/options/util/SettingsPage.js')), I = {t: (k, d) => d};
     for (const f of ['settings/general/general', 'settings/appearance/appearance', 'review/review']) {
-        const P = fakePage(read(`src/options/pages/${f}.html`));
+        const A = f.endsWith('appearance') ? boot({}, 'appearance') : null;   // its colour rows are built by its script
+        if (A) await A.c.__page.onInit();
+        const P = A ? A.P : fakePage(read(`src/options/pages/${f}.html`));
         const c = vm.createContext({document: P.doc, MephistoI18n: I});
         vm.runInContext(src + '\nSettingsPage.prototype.nameControls.call(null); SettingsPage.prototype.nameControls.call(null);', c);
         const controls = P.all.filter(e => ['input', 'select', 'textarea'].includes(e.tag) && e.closest('.set-row, .set-mix') && !e.hidden && !['hidden', 'file'].includes(e.type));
