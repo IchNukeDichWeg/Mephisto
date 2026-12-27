@@ -14,7 +14,7 @@ fetch_pgn.py. Ours: every graded error in a sim-human.mjs run. For each error, S
   - at --deep, the opponent's best reply after it, and whether that reply is a capture or a check.
 Prints the shares per severity side by side. Fixed depth, so the worker count cannot move a result.
 """
-import argparse, csv, gzip, io, json, os, random, re, sys, time, collections
+import argparse, gzip, json, os, random, sys, time, collections
 import multiprocessing as mp
 import chess, chess.engine, chess.pgn
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -37,10 +37,7 @@ def cp_of(score, white):
 
 
 def players():
-    verd = {}
-    for line in open(a.accounts):
-        p = line.rstrip('\n').split('\t')
-        if len(p) == 3: verd[p[0]] = p[1]
+    verd = sc.load_verdicts(a.accounts)
     want = {}
     with gzip.open(os.path.join(a.run, 'moves.csv.gz'), 'rt') as f:
         hdr = f.readline().rstrip('\n').split(','); ix = {c: i for i, c in enumerate(hdr)}
@@ -49,7 +46,7 @@ def players():
             if r[ix['tc']] != 'blitz' or r[ix['dr']] == '' or r[ix['cls']] not in ('i', 'm', 'b'): continue
             if sc.rating_band(int(r[ix['elo']])) != a.band: continue
             cb, ca = int(r[ix['cb']]), int(r[ix['ca']])
-            if (sc.is_mate_score(ca) and ca < 0) or (sc.is_mate_score(cb) and cb > 0) or cb - ca > 600 or (cb >= 300 and not sc.is_mate_score(cb)):
+            if not sc.in_envelope(cb, ca):
                 continue
             ty, tv = r[ix['ty']], r[ix['tv']]
             kind = ('hung' if float(tv) < 3 else 'hung3+') if ty == 'hung' else 'mfree' if ty == 'mfree' else 'quiet' if ty in ('quiet', 'tactic') else ty

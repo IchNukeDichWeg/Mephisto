@@ -10,7 +10,7 @@ accounts. For each position Stockfish (depth --depth, one thread per worker) als
 best move simplifies, so the comparison separates "trades the engine would make anyway" from trades
 chosen over a better non-trade. Fixed depth, so the worker count cannot move a result.
 """
-import argparse, csv, gzip, json, os, random, sys, time, collections
+import argparse, gzip, json, os, random, sys, time, collections
 import multiprocessing as mp
 import chess, chess.engine, chess.pgn
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -40,10 +40,7 @@ def simplifies(board, mv):
 
 
 def players(a):
-    verd = {}
-    for line in open(a.accounts):
-        p = line.rstrip('\n').split('\t')
-        if len(p) == 3: verd[p[0]] = p[1]
+    verd = sc.load_verdicts(a.accounts)
     want = collections.defaultdict(set)
     with gzip.open(os.path.join(a.run, 'moves.csv.gz'), 'rt') as f:
         hdr = f.readline().rstrip('\n').split(','); ix = {c: i for i, c in enumerate(hdr)}

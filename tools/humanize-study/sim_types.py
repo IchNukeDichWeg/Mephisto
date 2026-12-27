@@ -58,15 +58,7 @@ for g in d['results']:
 human = {}
 if a.envelope:
     import gzip
-    verd = {}
-    for line in open(a.accounts):
-        p = line.rstrip('\n').split('\t')
-        if len(p) == 3: verd[p[0]] = p[1]
-    keep = set(open(os.path.join(a.envelope, 'keep.txt')).read().split())
-    games = set()
-    with gzip.open(os.path.join(a.envelope, 'games.csv.gz'), 'rt') as f:
-        for row in csv.DictReader(f):
-            if row['g'] in keep and verd.get(row['white']) == 'ok' and verd.get(row['black']) == 'ok': games.add(row['g'])
+    games = set(sc.strict_games(a.envelope, sc.load_verdicts(a.accounts)))
     cnt = collections.defaultdict(collections.Counter)
     with gzip.open(os.path.join(a.envelope, 'moves.csv.gz'), 'rt') as f:
         hdr = f.readline().rstrip('\n').split(','); ix = {c: i for i, c in enumerate(hdr)}
@@ -75,7 +67,7 @@ if a.envelope:
             if r[0] not in games or r[ix['tc']] != a.tc or r[ix['dr']] == '' or r[ix['cls']] not in ('i', 'm', 'b'): continue
             if sc.rating_band(int(r[ix['elo']])) != band: continue
             cb, ca = int(r[ix['cb']]), int(r[ix['ca']])
-            if (sc.is_mate_score(ca) and ca < 0) or (sc.is_mate_score(cb) and cb > 0) or cb - ca > 600 or (cb >= 300 and not sc.is_mate_score(cb)):
+            if not sc.in_envelope(cb, ca):
                 continue
             cnt[sc.severity(float(r[ix['dr']]))][key(r[ix['ty']], r[ix['tv']])] += 1
     for sev, c in cnt.items():

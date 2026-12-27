@@ -41,15 +41,11 @@ import time
 import urllib.error
 import urllib.request
 
+from study_core import BANDS, rating_band
+
 UA = 'humanize-clock-study/1.0 (public game clocks, aggregate statistics only)'
 API = 'https://api.chess.com/pub'
-BANDS = tuple(range(400, 2801, 200))
 CLASSES = ('bullet', 'ultrabullet', 'blitz')
-
-
-def band(elo):
-    b = (int(elo) // 200) * 200
-    return 400 if b < 600 else (2800 if b > 2800 else b)
 
 
 def tclass(game):
@@ -186,19 +182,19 @@ def main():
                 if not me.get('rating') or not opp.get('rating'):
                     continue
                 if myband is None:
-                    myband = band(me['rating'])
+                    myband = rating_band(me['rating'])
                 on = opp.get('username', '').lower()
                 if on and on not in queued and (not a.focus or cl == a.focus):
                     queued.add(on)
-                    frontier[band(opp['rating'])].append(on)
+                    frontier[rating_band(opp['rating'])].append(on)
                 if (a.focus and cl != a.focus) or mine[cl] >= a.per_player or g.get('url') in seen_games:
                     continue
-                if band(me['rating']) != myband and cl == 'bullet' and fill[(band(me['rating']), 'bullet')] >= a.quota:
+                if rating_band(me['rating']) != myband and cl == 'bullet' and fill[(rating_band(me['rating']), 'bullet')] >= a.quota:
                     continue
                 seen_games.add(g.get('url'))
                 mine[cl] += 1
                 kept += 1
-                fill[(band(me['rating']), cl)] += 1
+                fill[(rating_band(me['rating']), cl)] += 1
                 out.write(json.dumps({'url': g.get('url'), 'class': cl, 'time_control': g.get('time_control'),
                                       'white_rating': w.get('rating'), 'black_rating': bl.get('rating'),
                                       'pgn': g.get('pgn')}) + '\n')

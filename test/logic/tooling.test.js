@@ -1238,7 +1238,7 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
 })();
 // ---- G8: the humanize study's shared definitions and helpers (tools/humanize-study), against the JS they port ----
 (async () => {
-    const py = String.raw`import chess, hashlib, io, math
+    const py = String.raw`import chess, gzip, hashlib, io, math
 sys.path.insert(0, sys.argv[1])
 import study_core as sc, accounts, aggregate, tables, extract
 out = {}
@@ -1310,6 +1310,12 @@ out['agg_se'] = [round(aggregate.se(k, n), 9) if n > 0 else str(aggregate.se(k, 
 a = aggregate.Acc(); a.add(0); a.add(2); a.add(3, 0.5); a.add(1, 2.0)
 out['agg_acc'] = [a.n, a.e]
 open(st, 'w').write('bob\tok\t1\nann\ttos\t2\nshort\tok\n')
+open(os.path.join(d, 'keep.txt'), 'w').write('g1\ng2\ng3\ng5\n')
+with gzip.open(os.path.join(d, 'games.csv.gz'), 'wt') as f:
+    f.write('g,tc,white,black\ng1,blitz,bob,bob\ng2,blitz,bob,ann\ng3,rapid,bob,bob\ng4,blitz,bob,bob\ng5,blitz,bob,new\n')
+out['strict'] = [sc.strict_games(d, sc.load_verdicts(st)), sc.strict_games(d, sc.load_verdicts(st), 'blitz')]
+M = sc.MATE_CP
+out['envelope'] = [sc.in_envelope(*x) for x in ((0, -600), (0, -601), (299, 100), (300, 200), (0, 3 - M), (M - 3, 500), (3 - M, -50), (-50, -400))]
 out['agg_verdicts'] = [aggregate.load_verdicts(st), aggregate.load_verdicts(''), aggregate.load_verdicts(os.path.join(d, 'none'))]
 shutil.rmtree(d, ignore_errors=True)
 # tables.py: IPF fit + the shipped tables on a small deterministic grid
@@ -1427,6 +1433,8 @@ print(json.dumps(out))
        J(o.agg_type) === J(['hung3+', 'hung1-2', 'mfree3+', 'mfree1-2', 'quiet', 'amate']), o.agg_type);
     ok('G8: aggregate se is never 0 for an empty cell, nan with no moves; Acc counts each severity cumulatively',
        J(o.agg_se) === J([0.03409005, 0.022691419, 'nan', 'nan']) && J(o.agg_acc) === J([4.5, [0, 3.5, 1.5, 0.5]]), [o.agg_se, o.agg_acc]);
+    eq('G8: the kept games with both players ok, all or of one time control', o.strict, [['g1', 'g3'], ['g1']]);
+    eq('G8: the errors Humanize\'s guards let through: 600 at most, never from +3, into a mate or past one', o.envelope, [true, false, true, false, false, false, true, true]);
     ok('G8: aggregate load_verdicts reads name -> status and tolerates a missing file', J(o.agg_verdicts) === J([{bob: 'ok', ann: 'tos'}, {}, {}]), o.agg_verdicts);
     ok('G8: tables.py: the blitz level is 1 at every band, by construction', J(o.tables_blitz_level) === J([1, 1, 1, 1, 1, 1]), o.tables_blitz_level);
     ok('G8: tables.py: the fitted tables on a fixed grid are unchanged (level, clock and phase for all three classes)',

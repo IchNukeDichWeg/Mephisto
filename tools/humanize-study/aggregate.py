@@ -33,7 +33,6 @@ import gzip
 import json
 import math
 import os
-import sys
 
 import study_core as sc
 
@@ -78,14 +77,8 @@ def se(k, n):
 
 
 def load_verdicts(path):
-    v = {}
-    if path and os.path.exists(path):
-        with open(path) as f:
-            for line in f:
-                parts = line.rstrip('\n').split('\t')
-                if len(parts) == 3:
-                    v[parts[0]] = parts[1]
-    return v
+    """No file yet (accounts.py has not run): nobody has a verdict."""
+    return sc.load_verdicts(path) if path and os.path.exists(path) else {}
 
 
 class Acc:

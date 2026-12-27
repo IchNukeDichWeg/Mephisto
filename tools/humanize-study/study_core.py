@@ -7,7 +7,10 @@ src/options/pages/review/review-core.js (gamePhases / phaseOf, itself a port of 
 Divider.scala). If either JS file is retuned, this file has to follow in the same change, or the
 study's "blunder" stops being the panel's "blunder".
 """
+import csv
+import gzip
 import math
+import os
 import sys
 import time
 
@@ -248,6 +251,37 @@ def opp_error_bucket(drop):
 OPP_BUCKETS = ('<2', '2-5', '5-10', '10-20', '20+')
 
 SCRAMBLE_SECONDS = 10     # doc: "time-scramble: any of the above with under 10 s on the clock"
+
+# ---- the run's games and moves ----------------------------------------------------------------------
+
+
+def load_verdicts(path):
+    """accounts.py's state file: player (lowercase) -> 'ok', 'tos', ... A line cut by a hard kill is skipped."""
+    v = {}
+    with open(path) as f:
+        for line in f:
+            p = line.rstrip('\n').split('\t')
+            if len(p) == 3:
+                v[p[0]] = p[1]
+    return v
+
+
+def strict_games(run, verdicts, tc=None):
+    """Ids of extract.py's final sample (keep.txt) with both players ok, of one time control or of all."""
+    with open(os.path.join(run, 'keep.txt')) as f:
+        keep = set(f.read().split())
+    with gzip.open(os.path.join(run, 'games.csv.gz'), 'rt') as f:
+        return [row['g'] for row in csv.DictReader(f)
+                if row['g'] in keep and tc in (None, row['tc'])
+                and verdicts.get(row['white']) == 'ok' and verdicts.get(row['black']) == 'ok']
+
+
+def in_envelope(cb, ca):
+    """May Humanize's guards let an error from `cb` to `ca` (the mover's centipawns) through? Never into a mate or
+    past one, at most 600, not from +3 up."""
+    return not ((is_mate_score(ca) and ca < 0) or (is_mate_score(cb) and cb > 0)
+                or cb - ca > 600 or (cb >= 300 and not is_mate_score(cb)))
+
 
 # ---- progress --------------------------------------------------------------------------------
 

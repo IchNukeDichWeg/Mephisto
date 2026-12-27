@@ -8,22 +8,14 @@ the hang guard refuses those, so the pick can only choose among the rest. Per ba
 (inaccuracy, mistake, blunder) prints the shares of [hung pawns, missed free material, quiet], where
 quiet takes the 'tactic' label too (a reply motif the pick cannot see). One pass, about 15 s.
 """
-import argparse, csv, gzip, os, sys, collections, time
+import argparse, gzip, os, sys, collections, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import study_core as sc
 
 ap = argparse.ArgumentParser()
 ap.add_argument('run'); ap.add_argument('accounts'); ap.add_argument('--tc', default='blitz')
 a = ap.parse_args()
-verd = {}
-for line in open(a.accounts):
-    p = line.rstrip('\n').split('\t')
-    if len(p) == 3: verd[p[0]] = p[1]
-keep = set(open(os.path.join(a.run, 'keep.txt')).read().split())
-games = set()
-with gzip.open(os.path.join(a.run, 'games.csv.gz'), 'rt') as f:
-    for row in csv.DictReader(f):
-        if row['g'] in keep and verd.get(row['white']) == 'ok' and verd.get(row['black']) == 'ok': games.add(row['g'])
+games = set(sc.strict_games(a.run, sc.load_verdicts(a.accounts)))
 cnt = collections.defaultdict(collections.Counter)
 t0, n = time.time(), 0
 tty = sys.stderr.isatty()
@@ -37,7 +29,7 @@ with gzip.open(os.path.join(a.run, 'moves.csv.gz'), 'rt') as f:
         r = line.rstrip('\n').split(',')
         if r[0] not in games or r[ix['tc']] != a.tc or r[ix['dr']] == '' or r[ix['cls']] not in ('i', 'm', 'b'): continue
         cb, ca = int(r[ix['cb']]), int(r[ix['ca']])
-        if (sc.is_mate_score(ca) and ca < 0) or (sc.is_mate_score(cb) and cb > 0) or cb - ca > 600 or (cb >= 300 and not sc.is_mate_score(cb)):
+        if not sc.in_envelope(cb, ca):
             continue
         ty, tv = r[ix['ty']], r[ix['tv']]
         if ty == 'hung': k = 'hung' if float(tv) < 3 else None

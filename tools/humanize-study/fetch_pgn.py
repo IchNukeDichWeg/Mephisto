@@ -7,23 +7,15 @@ Strict accounts only, the run's kept games, one time control. Uses lichess's pub
 endpoint, 300 games per request, one request at a time; on a 429 it waits a full minute as lichess
 asks. Resumable: ids already in the output file are skipped.
 """
-import argparse, csv, gzip, os, re, sys, time, urllib.request, urllib.error
+import argparse, os, re, sys, time, urllib.request, urllib.error
+import study_core as sc
 
 ap = argparse.ArgumentParser()
 ap.add_argument('run'); ap.add_argument('accounts'); ap.add_argument('--tc', default='blitz')
 ap.add_argument('--out', default=None)
 a = ap.parse_args()
 out = a.out or os.path.join(a.run, f'games_{a.tc}.pgn')
-verd = {}
-for line in open(a.accounts):
-    p = line.rstrip('\n').split('\t')
-    if len(p) == 3: verd[p[0]] = p[1]
-keep = set(open(os.path.join(a.run, 'keep.txt')).read().split())
-ids = []
-with gzip.open(os.path.join(a.run, 'games.csv.gz'), 'rt') as f:
-    for row in csv.DictReader(f):
-        if row['g'] in keep and row['tc'] == a.tc and verd.get(row['white']) == 'ok' and verd.get(row['black']) == 'ok':
-            ids.append(row['g'])
+ids = sc.strict_games(a.run, sc.load_verdicts(a.accounts), a.tc)
 have = set(re.findall(r'\[Site "https://lichess\.org/(\w{8})"\]', open(out).read())) if os.path.exists(out) else set()
 todo = [i for i in ids if i not in have]
 print(f"{len(ids):,} games, {len(have):,} already fetched, {len(todo):,} to go", flush=True)
