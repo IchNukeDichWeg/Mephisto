@@ -254,7 +254,7 @@ html, body {
     min-width: 62px;   /* 52px of digits + the 10px chip */
     font-weight: 600;
     color: var(--mp-text);
-    font-variant-numeric: tabular-nums;   /* #alt-lines' !important font shorthand resets it there */
+    font-variant-numeric: tabular-nums;   /* #alt-lines' font shorthand resets it there */
 }
 /* The line's arrow colour (--line, set inline per row) as a chip, not as the digits' colour: as text the
    five arrow colours read at 2.2:1 to 3.5:1 on white (amber worst) and 2.9:1 to 3.3:1 on the dark panel
@@ -359,7 +359,7 @@ html, body {
     user-select: none;
     transition: background 0.15s;
     outline: none;
-    background: transparent !important;
+    background: transparent;
     border: 0;
     border-radius: 999px;
 }
@@ -387,7 +387,7 @@ html, body {
     color: #f6f4f0;
     box-shadow: 0 1px 3px rgba(0, 0, 0, .55);
 }
-#quick-settings .turn-switch:focus-visible { box-shadow: 0 0 0 2px var(--mp-on) !important; }
+#quick-settings .turn-switch:focus-visible { box-shadow: 0 0 0 2px var(--mp-on); }
 #quick-settings .turn-switch::before {
     content: "";
     position: absolute;
@@ -1017,14 +1017,14 @@ body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363
 
 /* Readout: the move keeps the weight; everything under it is smaller, quieter and tabular. */
 #moves {
-    font: 500 16px/22px -apple-system, 'Roboto', system-ui, sans-serif !important;
-    color: var(--mp-text) !important;
+    font: 500 16px/22px -apple-system, 'Roboto', system-ui, sans-serif;
+    color: var(--mp-text);
 }
 #evaluation, #nps, #wdl {
-    font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif !important;
-    color: var(--mp-dim) !important;
+    font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif;
+    color: var(--mp-dim);
 }
-#nps, #wdl { color: var(--mp-mute) !important; height: 20px; line-height: 20px; }
+#nps, #wdl { color: var(--mp-mute); height: 20px; line-height: 20px; }
 /* Material balance (Settings > Panel): clipped, never wrapped, since a second line would push the panel down. */
 #material {
     width: 378px;
@@ -1045,17 +1045,17 @@ body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363
 #trap-line .trap-count { width: 24px; height: 24px; margin: 0 0 0 4px; padding: 0; border: 1px solid currentColor; border-radius: 4px;
                          background: none; color: inherit; font: inherit; line-height: 22px; cursor: pointer; vertical-align: middle; }
 #trap-line .trap-count:disabled { opacity: 0.35; cursor: default; }
-#next-move { font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif !important;
-             color: var(--mp-dim) !important; height: 20px; margin: 4px 0 0 0; }
-#move-reason { color: var(--mp-mute) !important;
-               font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif !important; }
+#next-move { font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif;
+             color: var(--mp-dim); height: 20px; margin: 4px 0 0 0; }
+#move-reason { color: var(--mp-mute);
+               font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif; }
 #alt-lines {
-    font: 13.5px/21px -apple-system, 'Roboto', system-ui, sans-serif !important;
-    color: var(--mp-dim) !important;
+    font: 13.5px/21px -apple-system, 'Roboto', system-ui, sans-serif;
+    color: var(--mp-dim);
 }
-#alt-lines .alt-moves { color: var(--mp-text) !important; font-weight: 500; }
+#alt-lines .alt-moves { color: var(--mp-text); font-weight: 500; }
 /* the continuation: present, readable, and plainly secondary to the move it follows */
-#alt-lines .alt-cont { color: var(--mp-mute) !important; font-weight: 400; }
+#alt-lines .alt-cont { color: var(--mp-mute); font-weight: 400; }
 
 /* A slider's label with its value at the right edge, big enough to read at a glance; the slider sits
    under both. Used by Play like, whose value was a number in brackets inside the label. */

@@ -10644,7 +10644,7 @@ const G1 = (() => {
     const cell = rule('#book-lines .bk-line > b, #book-lines .bk-san'), wdl = rule('#book-lines .bk-line > .bk-pct:first-of-type');
     ok('POPUP2-VIS-5 (3.1.343): the move cell (and the header spacer) and the W/D/L cell are fixed-width inline blocks',
        /display:\s*inline-block/.test(cell) && /min-width:\s*52px/.test(cell) && /display:\s*inline-block/.test(wdl) && /min-width:\s*\d+px/.test(wdl), [cell, wdl]);
-    const font = (rule('#book-lines').match(/font:\s*([^;]+);/) || [])[1], alt = ((css.match(/\n#alt-lines \{\s*font:\s*([^;]+?)\s*!important;/) || [])[1]);
+    const font = (rule('#book-lines').match(/font:\s*([^;]+);/) || [])[1], alt = ((css.match(/\n#alt-lines \{\s*font:\s*([^;]+?);/) || [])[1]);
     ok('POPUP2-VIS-5 (3.1.343): the book box uses the alt lines\' type (13.5px/21px), not 17px', font && alt && font === alt, [font, alt]);
     ok('POPUP2-VIS-5 (3.1.343): the box fits name + 14px header + 5 moves, and the header yields when a notice shrinks it to 42px',
        /max-height:\s*140px/.test(rule('#book-lines')) && /#engine-notice:not\(\[hidden\]\) ~ #book-lines \.bk-head \{ display: none; \}/.test(css), rule('#book-lines'));
