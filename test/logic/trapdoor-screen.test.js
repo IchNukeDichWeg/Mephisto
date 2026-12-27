@@ -219,9 +219,9 @@ const reader = (() => {
     eq('...a read as another variant does not answer a Trap Door read of the same picture', [(await reader(same, {...rook, variant: 'chess'})).placement, (await reader(same, rook)).placement], [same.placement.replace('PPPPP3', 'PPPPr3'), same.placement]);
 
     // the variant travels from the panel to the reader
-    const bg = workerSource(), popup = panelSource();
-    ok('screen: every capture the panel asks for names the variant, and the worker hands it on', (popup.match(/captureAndRecognize: [^\n]*/g) || []).length >= 3
-       && popup.match(/captureAndRecognize: [^\n]*/g).every(l => l.match(/\{[^{}]*\}/g).every(o => /\bvariant\b/.test(o))) && /variant: msg\.captureAndRecognize\.variant/.test(bg));
+    const popup = panelSource();
+    ok('screen: every capture the panel asks for names the variant', (popup.match(/captureAndRecognize: [^\n]*/g) || []).length >= 3
+       && popup.match(/captureAndRecognize: [^\n]*/g).every(l => l.match(/\{[^{}]*\}/g).every(o => /\bvariant\b/.test(o))));
 })().catch(e => { fails++; console.log('FAIL screen: reads threw: ' + (e && e.stack || e)); });
 
 // ---- the side of a man is measured, the model is close to undecided on the grey pawns ----

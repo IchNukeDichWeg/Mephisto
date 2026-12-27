@@ -241,7 +241,6 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         ok('a content script always gets its own tab, whatever it names', t2?.id === 9, t2);
         ok('anything else gets none', t3 === undefined, t3);
     })();
-    ok('Read Position and Bot Tricks both go through it', /tabOfAsker\(msg, sender\)\.then\(tab => botExploit/.test(w) && /const tab = await tabOfAsker\(msg, sender\);\s*if \(!tab \|\| tab\.id == null\)/.test(w));
 }
 // ---- the real worker, whole: what its messages and tab events do (audits 3.1.328 SYS-2, SYS-3, PAGE-1, 3.1.331 UPDATER-5) ----
 // These were matched as text, which passes just as well when a `return` above the matched lines keeps them from
@@ -250,7 +249,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 (async () => {
     const {fakeClock} = require('../fake-world');
     const read = (f) => fs.readFileSync(ROOT + '/' + f.replace(/^\//, ''), 'utf8');
-    async function worker({local = {}, tabs = [], page} = {}) {   // page: the document a script in the page's own world finds
+    async function worker({local = {}, tabs = [], page, refuse} = {}) {   // page: the document a script in the page's own world finds; refuse: Chrome's words when it takes no debugger
         const clock = fakeClock(), heard = {}, did = [], store = {local: {...local}, session: {}};
         const event = (name) => ({addListener: (f) => (heard[name] ||= []).push(f), removeListener() {}, hasListener: () => false});
         const fire = (name, ...a) => (heard[name] || []).forEach(f => f(...a));
@@ -264,9 +263,9 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const chrome = {
             runtime: rest({id: 'ext', lastError: undefined, getURL: (f) => 'chrome-extension://ext/' + f, getManifest: () => ({version: '0'}), getContexts: async () => [], sendMessage: async () => {}}, 'runtime'),
             tabs: rest({query: (q, cb) => answer(tabs, cb), get: async (id) => tabs.find(t => t.id === id), create: async (o) => { did.push('open ' + o.url); return {id: 99}; },
-                update: async () => {}, sendMessage: (id, m, cb) => { if (m.fromOffscreen) did.push(`tab ${id} ${m.kind}`); return answer(undefined, cb); }}, 'tabs'),
+                update: async () => {}, sendMessage: (id, m, cb) => { if (m.fromOffscreen || m.bookChanged) did.push(`tab ${id} ${m.kind || 'bookChanged'}`); return answer(undefined, cb); }}, 'tabs'),
             storage: {local: area('local'), session: area('session'), onChanged: event('changed')},
-            debugger: rest({getTargets: (cb) => answer([], cb), attach: (t, v, cb) => { did.push('attach ' + t.tabId); answer(undefined, cb); }, detach: (t, cb) => { did.push('detach ' + t.tabId); answer(undefined, cb); },
+            debugger: rest({getTargets: (cb) => answer([], cb), attach: (t, v, cb) => { did.push('attach ' + t.tabId); chrome.runtime.lastError = refuse && {message: refuse}; cb(); chrome.runtime.lastError = undefined; }, detach: (t, cb) => { did.push('detach ' + t.tabId); answer(undefined, cb); },
                 sendCommand: (t, m, o, cb) => { did.push(`${m} ${t.tabId}`); return answer(m === 'Network.getResponseBody' ? {body: '{"puzzles":1}', base64Encoded: false} : {}, cb); }}, 'debugger'),
             scripting: {getRegisteredContentScripts: async () => [], registerContentScripts: async () => {}, unregisterContentScripts: async () => {}, updateContentScripts: async () => {},
                 // the two reads of a delivery: the content script's channel id, then the page's own world
@@ -283,9 +282,9 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         did.length = 0;
         return {store, did, fire, clock,
             // the reply, or 'no answer' when the worker neither replies nor promises to
-            async ask(msg, tab = 5, url) {
+            async ask(msg, tab = 5, url) {   // tab: the asking tab's id, or the whole sender of a page that is no tab's
                 let got = 'no answer';
-                fire('runtime.onMessage', msg, {id: 'ext', tab: {id: tab, url}, documentId: 'd' + tab}, (r) => { got = r; });
+                fire('runtime.onMessage', msg, tab.id ? tab : {id: 'ext', tab: {id: tab, url}, documentId: 'd' + tab}, (r) => { got = r; });
                 await clock.run(2000);
                 return got;
             },
@@ -316,6 +315,20 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         eq('WORKER: engine output goes to the tab whose id starts its client id, and gets no answer', [await out('7'), await out('8:m2'), w.did.splice(0)], [...Array(2).fill('no answer'), ['tab 7 line', 'tab 8 line']]);
         eq('WORKER: ...the toolbar popup\'s, and output with no client, go to no tab', [await out('toolbar'), await out(undefined), w.did.splice(0)], [...Array(2).fill('no answer'), []]);
         eq('WORKER: ...and nothing in it is read as a request', [await out('7', {openReview: '1. e4', startUpdate: true}), w.did.splice(0)], ['no answer', ['tab 7 line']]);
+    }
+    {
+        const w = await worker({tabs: [{id: 3}, {id: 4}]});
+        eq('WORKER: a changed opening book is answered at once and told to every tab', [await w.ask({bookChanged: true}), w.did.splice(0)], [{ok: true}, ['tab 3 bookChanged', 'tab 4 bookChanged']]);
+    }
+    {
+        const bot = {id: 7, active: true, windowId: 1, url: 'https://www.chess.com/play/computer'}, w = await worker({tabs: [bot], page: null, refuse: 'Cannot access this tab'});
+        const popup = {id: 'ext', url: 'chrome-extension://ext/src/popup/popup.html'}, site = {id: 'ext', url: 'https://evil.example/'};
+        const asked = async (from) => [await w.ask({botExploit: {}, tabId: 7}, from), await w.ask({captureAndRecognize: {}, tabId: 7}, from), await w.ask({cdpClick: true, x: 1, y: 1, tabId: 7}, from), await w.ask({cdpDrag: true, tabId: 7}, from), await w.ask({cdpHover: true, tabId: 7}, from)];
+        eq('WORKER: Bot Tricks, Read Position and the mouse take no tab a web page names', await asked(site), [{ok: false, why: 'not-computer-page'}, ...Array(4).fill({error: 'no sender tab'})]);
+        eq('WORKER: ...nothing was attached for it', w.did.splice(0), []);
+        const [trick, read, click, drag] = await asked(popup), refused = {error: 'Error: Cannot access this tab', refused: true};
+        eq('WORKER: ...the toolbar popup may name one', [trick.why === 'not-computer-page', read.error === 'no sender tab'], [false, false]);
+        eq('WORKER: a click and a drag say when Chrome refused the debugger, the click with its times', [{...click, workerMs: typeof click.workerMs}, drag], [{...refused, workerMs: 'number', disp: 0, dispMs: 0}, refused]);
     }
     {
         const FEN = 'r3k2r/pp3ppp/2n1bn2/3pp3/3P4/2N1PN2/PP3PPP/R1BQ1RK1 b kq - 0 1', board = (game) => ({querySelector: (q) => q === 'wc-chess-board' ? {game} : null});
@@ -640,8 +653,10 @@ function relay(extra = {}, src = '') {
         at: `at on_new_pos (chrome-extension://${id}/src/popup/popup.js:5702:5) | at chrome-extension://${id}/src/popup/popup.js:13597:20`}]);
     ok('PAGE-4: a PANEL THREW stack keeps file, line and column but loses the extension id',
        line.startsWith('panel | PANEL THREW {') && !line.includes(id) && !line.includes('chrome-extension://') && line.includes('src/popup/popup.js:5702:5'), line);
-    ok('PAGE-4: the bgTrace branch builds its ring line through traceLineBody',
-       /if \(msg\.bgTrace\) \{[\s\S]{0,300}?const body = traceLineBody\(msg\.bgTrace\.from, msg\.bgTrace\.args\);/.test(b));
+    const t = vm.createContext({console: {log() {}}});
+    vm.runInContext(decls(b, ['TRACE_RING', 'traceRing', 'traceLineBody', 'noteTrace']) + 'this.ring = traceRing;', t);
+    for (const from of ['panel', 'panel', 'content']) t.noteTrace({from, args: [`at chrome-extension://${id}/a.js:1`]});
+    eq('PAGE-4: ...and so does the kept trace, where a repeat is counted', t.ring.map(l => [l.body, l.n]), [['panel | at a.js:1', 2], ['content | at a.js:1', 1]]);
 }
 // ---- NATIVE-3 (audit 3.1.329): an update zip is refused over an install with other engine glue ----
 {
@@ -789,8 +804,6 @@ function relay(extra = {}, src = '') {
         b.lastError = {message: 'Another debugger is already attached to the tab'};
         ok('SWALLOW-1: "already attached" is still a success', await vm.runInContext('cdpAttach(8)', b).then(() => true, () => false));
     })();
-    ok('SWALLOW-1: the worker\'s cdpClick and cdpDrag answers say when the attach was refused',
-       (bsrc.match(/sendResponse\(\{error: String\(e\), refused: !!e\?\.attachRefused/g) || []).length === 2);
 
     // panel: a refused answer is said on the panel with its code and answered as a refusal; a plain error is not
     const psrc = panelSource();
@@ -1059,13 +1072,11 @@ function relay(extra = {}, src = '') {
         const c = chessWorld({console: {warn() {}}, Date: {now: () => w.T}, chrome: {runtime}, storedJson: async () => '/Volumes/tables',
             tbBrowserReset() {}, tablebaseCache: new Map(), MephistoTbStore: {permission: async () => 'missing'},
             MephistoI18n: {nativeSetup: () => 'SETUP', nativeUpdate: () => 'UPDATE'}}, ['src/scripts/syzygy.js']);
-        const changed = bg.slice(bg.indexOf('  if (msg.tbChanged) {'), bg.indexOf('\n  }\n', bg.indexOf('  if (msg.tbChanged) {')) + 5);
-        vm.runInContext(bg.slice(bg.indexOf('const TB_HOST_APPS = '), bg.indexOf('async function tbMergeOnlineDtm(')) + declSrc(bg, 'tbInfoForSettings')
-            + '\nfunction changed(msg, sendResponse) {' + changed + '}', c);
+        vm.runInContext(bg.slice(bg.indexOf('const TB_HOST_APPS = '), bg.indexOf('async function tbMergeOnlineDtm(')) + decls(bg, ['tbInfoForSettings', 'tablebaseFolderChanged']), c);
         w.probe = async (fen) => { w.asked.length = 0; const r = await w.full(fen); return `${r?.category || r} ${w.asked.join()}`; };
         w.full = (fen) => c.tablebaseLocal(fen, fen.split(' ')[0].match(/[a-z]/gi).length);
         w.check = () => c.tbInfoForSettings();
-        w.changed = () => c.changed({tbChanged: true}, () => {});
+        w.changed = () => c.tablebaseFolderChanged();
         return w;
     };
     const F3 = '8/8/8/8/8/8/R7/K6k w - - 0 1', F5 = '8/8/8/8/8/6pp/R7/K6k w - - 0 1';
@@ -1385,16 +1396,14 @@ function relay(extra = {}, src = '') {
 // ---- L7 (audit 3.1.330 follow-up): after Chrome refuses the warm attach once, a page's later moves do not attach again for it ----
 (async () => {
     const b = workerSource();
-    const s = b.indexOf('  if (msg.cdpWarm) {'), e = b.indexOf('\n  }\n', s) + 4;
-    if (s < 0) { fails++; console.log('FAIL L7: could not slice the cdpWarm handler'); return; }
-    const asker = decls(b, ['askerTabId']);
+    const warmer = decls(b, ['askerTabId', 'NO_TAB', 'cdpError', 'answerWarm']);
     const c = vm.createContext({tries: 0, refuse: true, Promise, Error});
     vm.runInContext(`const chrome = {runtime: {id: 'x'}}; const attached = new Set(), cdpInputTabs = new Set(), warmRefused = new Map();
-        ${asker}
+        ${warmer}
         function cdpAttach(t) { tries++; if (!refuse) { attached.add(t); return Promise.resolve(); }
             const err = new Error('Cannot access a chrome-extension:// URL of different extension'); err.attachRefused = true; return Promise.reject(err); }
-        function onWarm(msg, sender, sendResponse) {\n${b.slice(s, e)}}`, c);
-    const warm = (doc) => new Promise(r => { if (vm.runInContext('onWarm', c)({cdpWarm: true}, {tab: {id: 5}, documentId: doc}, r) !== true) {} });
+        function onWarm(msg, sender) { return answerWarm(msg, sender, askerTabId(msg, sender)); }`, c);
+    const warm = (doc) => c.onWarm({cdpWarm: true}, {tab: {id: 5}, documentId: doc});
     const a1 = await warm('D1'), a2 = await warm('D1'), a3 = await warm('D1');
     ok('L7: the first refusal is answered as refused, and the same page\'s next warms skip the attach',
        a1.refused === true && a2.skipped && a3.skipped && c.tries === 1, [a1, a2, a3, c.tries]);
@@ -1405,7 +1414,7 @@ function relay(extra = {}, src = '') {
     ok('...and once an attach has succeeded the warm runs again and the refusal is forgotten',
        s1.ok === true && s2.ok === true && vm.runInContext('warmRefused.size', c) === 0, [s1, s2]);
     c.refuse = true;
-    const tb = (doc) => new Promise(r => vm.runInContext('onWarm', c)({cdpWarm: true, tabId: 9, docId: doc}, {id: 'x', url: 'chrome-extension://x/src/popup/popup.html'}, r));
+    const tb = (doc) => c.onWarm({cdpWarm: true, tabId: 9, docId: doc}, {id: 'x', url: 'chrome-extension://x/src/popup/popup.html'});
     const t1 = await tb('T'), t2 = await tb('T'), t3 = await tb('U');
     ok('...the toolbar popup\'s warm (no sender tab) keys on the docId it forwards', t1.refused && t2.skipped && t3.refused, [t1, t2, t3]);
 })();
@@ -2385,8 +2394,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
 (() => {
     // chess-api.com in Search Time mode: the panel sends depth null + thinkMs; the depth sent must not cap the time (BACKGROUND1-1)
     const bsrc = workerSource();
-    const providers = decls(bsrc, ['CLOUD_PROVIDERS']);
-    const ha = bsrc.indexOf('  if (msg.cloudAnalyse) {'), hb = bsrc.indexOf('\n    return true;\n  }\n', ha) + '\n    return true;\n  }\n'.length;
+    const providers = decls(bsrc, ['CLOUD_PROVIDERS', 'cloudAnalyse']);
     const bodies = [];
     const c = vm.createContext({Math, Number, String, JSON, Map, Promise, Date, Array, AbortController, setTimeout, clearTimeout, console,
         fetch: async (url, init) => { bodies.push({url, body: init.body ? JSON.parse(init.body) : null});
@@ -2395,14 +2403,13 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     vm.runInContext(`const CLOUD_TIMEOUT_MS = 20000, CLOUD_CACHE_MS = 15000, CLOUD_RETRY_PAUSE_MS = 0, CLOUD_429_PAUSE_MS = 0;
         const cloudCache = new Map(), cloudInFlight = new Map();
         function cloudEnvelope(pv, m, cp, depth) { return {pv, depth}; }
-        ${providers}
-        function ask(q) { return new Promise(res => { (function (msg, sender, sendResponse) { ${bsrc.slice(ha, hb)} })({cloudAnalyse: q}, {}, res); }); }`, c);
+        ${providers}`, c);
     const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
     return (async () => {
-        await c.ask({engine: 'cloud-chessapi', fen, depth: null, thinkMs: 3000});
-        await c.ask({engine: 'cloud-chessapi', fen, depth: 10, thinkMs: null});
-        await c.ask({engine: 'cloud-chessapi', fen: fen.replace(' 0 1', ' 0 2'), depth: null, thinkMs: null});
-        await c.ask({engine: 'cloud-stockfish-online', fen, depth: null, thinkMs: 3000});
+        await c.cloudAnalyse({engine: 'cloud-chessapi', fen, depth: null, thinkMs: 3000});
+        await c.cloudAnalyse({engine: 'cloud-chessapi', fen, depth: 10, thinkMs: null});
+        await c.cloudAnalyse({engine: 'cloud-chessapi', fen: fen.replace(' 0 1', ' 0 2'), depth: null, thinkMs: null});
+        await c.cloudAnalyse({engine: 'cloud-stockfish-online', fen, depth: null, thinkMs: 3000});
         const [t, d, n, so] = bodies;
         ok('BACKGROUND1-1 (3.1.337): chess-api.com in Search Time mode is sent its ceiling depth 18 with the time, so the time limits the search',
            t && t.body.depth === 18 && t.body.maxThinkingTime === 3000, t && t.body);
@@ -2734,14 +2741,13 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
 // G5: the cdpWarm handler finds its tab through askerTabId's own rules
 (async () => {
     const b = workerSource();
-    const s = b.indexOf('  if (msg.cdpWarm) {'), e = b.indexOf('\n  }\n', s) + 4;
-    const asker = decls(b, ['askerTabId']);
+    const warmer = decls(b, ['askerTabId', 'NO_TAB', 'cdpError', 'answerWarm']);
     const c = vm.createContext({Promise});
     vm.runInContext(`const chrome = {runtime: {id: 'x'}}; const attached = new Set(), cdpInputTabs = new Set(), warmRefused = new Map();
         function cdpAttach(t) { return Promise.resolve(); }
-        ${asker}
-        function onWarm(msg, sender, sendResponse) {\n${b.slice(s, e)}}`, c);
-    const warm = (msg, sender) => new Promise(r => { vm.runInContext('onWarm', c)(msg, sender, r); });
+        ${warmer}
+        function onWarm(msg, sender) { return answerWarm(msg, sender, askerTabId(msg, sender)); }`, c);
+    const warm = (msg, sender) => c.onWarm(msg, sender);
     const page = await warm({cdpWarm: true, tabId: 7}, {id: 'x', url: 'https://evil.example/'});
     const mine = await warm({cdpWarm: true, tabId: 7}, {id: 'x', url: 'chrome-extension://x/src/popup/popup.html'});
     const tab = await warm({cdpWarm: true, tabId: 7}, {tab: {id: 3}, documentId: 'D'});
@@ -2890,22 +2896,21 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     const bg = workerSource();
     const rj = reviewSource();
     const pj = panelSource();
-    const ba = bg.indexOf('  if (msg.openReview) {');
     const ra = rj.indexOf('async function takePanelGame('), pa = pj.indexOf('function review_game() {');
-    if (ba < 0 || ra < 0 || pa < 0) return ok('REVIEW-GAME: the worker, Review page and panel halves are all there', false, [ba, ra, pa]);
+    if (ra < 0 || pa < 0) return ok('REVIEW-GAME: the Review page and panel halves are there', false, [ra, pa]);
     // the worker: parks the PGN with its time, then opens Review in a new tab
-    const worker = (msg) => {
+    const worker = (pgn) => {
         const log = {set: null, url: null};
         const chrome = {storage: {local: {set: (o, cb) => { log.set = o; cb(); }}}, tabs: {create: ({url}) => { log.url = url; }},
                         runtime: {getURL: (p) => 'chrome-extension://x/' + p}};
-        new Function('msg', 'chrome', 'Date', decls(bg, ['REVIEW_REPEAT_MS', 'lastReviewAsk']) + bg.slice(ba, bg.indexOf('\n  }\n', ba) + 4))(msg, chrome, {now: () => 5000});
+        new Function('chrome', 'Date', decls(bg, ['REVIEW_REPEAT_MS', 'lastReviewAsk', 'openReview']) + 'return openReview;')(chrome, {now: () => 5000})(pgn);
         return log;
     };
-    const w = worker({openReview: '1. e4 e5'});
+    const w = worker('1. e4 e5');
     ok('REVIEW-GAME: the worker parks the PGN with the time it was sent',
        w.set?.mephisto_review_pgn?.pgn === '1. e4 e5' && w.set.mephisto_review_pgn.at === 5000, w.set);
     ok('REVIEW-GAME: ...and opens Game Review in a new tab', w.url === 'chrome-extension://x/src/options/options.html#review', w.url);
-    const bad = [worker({openReview: {pgn: 'x'}}), worker({openReview: 'x'.repeat(200001)})];
+    const bad = [worker({pgn: 'x'}), worker('x'.repeat(200001))];
     ok('REVIEW-GAME: a non-string or oversized PGN parks nothing and opens nothing', bad.every(l => !l.set && !l.url), bad);
     // the Review page: takes the parked game once and presses Analyse game
     const page = async ({at = 1000, now = 1000 + 59000, running = false, current = true, games = 1, hidden = false, pgn = '1. e4 e5'} = {}) => {
@@ -3042,19 +3047,17 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
 // ==== BACKGROUND1-RARE-1: the update notice opens Settings without taking over a Review tab ====
 (async () => {
     const b = workerSource();
-    const body = decls(b, ['KEEP_OPTIONS_PAGES', 'openSettingsTab']);
-    const s = b.indexOf('  if (msg.openUpdates || msg.startUpdate) {'), e = b.indexOf('\n  }\n', s) + 4;
-    const handler = b.slice(s, e);
+    const body = decls(b, ['KEEP_OPTIONS_PAGES', 'openSettingsTab', 'openUpdates']);
     const run = async (pages) => {
         const log = {focused: null, created: null, optionsPage: false};
         const P = 'chrome-extension://x/src/options/options.html';
         const chrome = {
             runtime: {getURL: (p) => 'chrome-extension://x/' + p, openOptionsPage() { log.optionsPage = true; },
                       getContexts: async () => pages.map((h, i) => ({tabId: 10 + i, windowId: 1, documentUrl: h === 'popup' ? 'chrome-extension://x/src/popup/popup.html' : P + h}))},
-            storage: {local: {set: (o, cb) => { log.set = o; cb(); }}},
+            storage: {local: {set: async (o) => { log.set = o; }}},
             tabs: {update: async (id) => { log.focused = id; }, create: async (o) => { log.created = o.url; }},
             windows: {update: async () => {}}};
-        await new Promise((res) => new Function('msg', 'chrome', 'sendResponse', body + handler)({openUpdates: true}, chrome, res));
+        await new Function('chrome', body + 'return openUpdates;')(chrome)({mephisto_focus_updates: true});
         return log;
     };
     const onlyReview = await run(['#review', '#analysis', 'popup']);
@@ -3160,8 +3163,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
 // ==== BACKGROUND1-RARE-6: a provider error inside a 200 answer is not cached as an answer ====
 (async () => {
     const bsrc = workerSource();
-    const providers = decls(bsrc, ['CLOUD_PROVIDERS']);
-    const ha = bsrc.indexOf('  if (msg.cloudAnalyse) {'), hb = bsrc.indexOf('\n    return true;\n  }\n', ha) + '\n    return true;\n  }\n'.length;
+    const providers = decls(bsrc, ['CLOUD_PROVIDERS', 'cloudAnalyse']);
     // the first answer of each provider is its JSON-level failure, every later one a real move
     const answers = {'chess-api': [{type: 'error', text: 'overloaded'}], 'stockfish.online': [{success: false, data: 'busy'}]};
     let fetches = 0;
@@ -3172,14 +3174,13 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     vm.runInContext(`const CLOUD_TIMEOUT_MS = 20000, CLOUD_CACHE_MS = 15000, CLOUD_RETRY_PAUSE_MS = 0, CLOUD_429_PAUSE_MS = 0;
         const cloudCache = new Map(), cloudInFlight = new Map();
         function cloudEnvelope(pv) { return {bestmove: pv[0]}; }
-        ${providers}
-        function ask(q) { return new Promise(res => { (function (msg, sender, sendResponse) { ${bsrc.slice(ha, hb)} })({cloudAnalyse: q}, {}, res); }); }`, c);
+        ${providers}`, c);
     const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
     for (const engine of ['cloud-chessapi', 'cloud-stockfish-online']) {
         fetches = 0;
-        const first = await c.ask({engine, fen, depth: 10, thinkMs: null});
-        const again = await c.ask({engine, fen, depth: 10, thinkMs: null});
-        const third = await c.ask({engine, fen, depth: 10, thinkMs: null});
+        const first = await c.cloudAnalyse({engine, fen, depth: 10, thinkMs: null});
+        const again = await c.cloudAnalyse({engine, fen, depth: 10, thinkMs: null});
+        const third = await c.cloudAnalyse({engine, fen, depth: 10, thinkMs: null});
         ok(`BACKGROUND1-RARE-6: ${engine}: a 200 with an error body is shown as the error, not cached: the next ask fetches and gets the move`,
            first.error && !first.bestmove && again.bestmove === 'e2e4' && fetches === 2, {first, again, fetches});
         ok(`BACKGROUND1-RARE-6: ${engine}: ...and a real answer is still cached`, third.bestmove === 'e2e4' && fetches === 2, {third, fetches});
@@ -3189,23 +3190,19 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
 // ==== BACKGROUND1-RARE-2: a tab switch during the Follow-screen capture drops the frame ====
 (async () => {
     const b = workerSource();
-    const s = b.indexOf('  if (msg.captureAndRecognize) {'), e = b.indexOf('\n  }\n', s) + 4;
-    const handler = b.slice(s, e);
     // `active`: the window's active tab id before the capture, then after it
     const run = (active) => new Promise((res) => {
-        const log = {recognised: 0, queries: 0};
-        const chrome = {runtime: {lastError: null, sendMessage: async () => { log.recognised++; return {fen: 'x'}; }},
+        const log = {recognised: 0, queries: 0, asked: null};
+        const chrome = {runtime: {lastError: null, sendMessage: async (m) => { log.recognised++; log.asked = m; return {fen: 'x'}; }},
             tabs: {query: async (q) => [{id: active[Math.min(log.queries++, active.length - 1)], windowId: q.windowId}],
                    captureVisibleTab: async () => 'data:image/jpeg;base64,AAAA', sendMessage() {}}};
-        const sendResponse = (r) => res({r, log});
-        new Function('msg', 'sender', 'chrome', 'sendResponse',
-            'let snapCaptureMs, snapRecogniseMs, snapStages, snapBytes; const SNAP_JPEG_QUALITY = 80;'
-            + 'const tabOfAsker = async (m, s) => s.tab; const ensureOffscreen = async () => {};'
-            + 'const reply = (p) => { p.then(sendResponse).catch(e => sendResponse({error: String(e)})); return true; };'
-            + handler)({captureAndRecognize: {crop: null}}, {tab: {id: 7, windowId: 1, active: true}}, chrome, sendResponse);
+        const read = new Function('chrome', 'let snapCaptureMs, snapRecogniseMs, snapStages, snapBytes; const SNAP_JPEG_QUALITY = 80;'
+            + 'const tabOfAsker = async (m, s) => s.tab; const ensureOffscreen = async () => {};' + decls(b, ['captureAndRecognize']) + 'return captureAndRecognize;')(chrome);
+        read({captureAndRecognize: {crop: 'C', variant: 'trapdoor'}}, {tab: {id: 7, windowId: 1, active: true}}).then(r => res({r, log}));
     });
     const stay = await run([7, 7]), away = await run([7, 9]), before = await run([9]);
     ok('BACKGROUND1-RARE-2: the asker still in front after the capture: the frame is recognised', stay.r.fen === 'x' && stay.log.recognised === 1, stay);
+    eq('BACKGROUND1-RARE-2: ...with the crop and the variant the panel named, under the tab\'s own id', stay.log.asked, {recognizeBoard: {dataUri: 'data:image/jpeg;base64,AAAA', crop: 'C', variant: 'trapdoor', clientId: '7'}});
     ok('BACKGROUND1-RARE-2: a switch to another tab during the capture drops the frame unread',
        away.r.error === 'tab is not visible' && away.log.recognised === 0, away);
     ok('BACKGROUND1-RARE-2: ...and so does a switch made before the capture (sender.tab still says active)',
@@ -3215,18 +3212,16 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
 // ==== BACKGROUND1-RARE-7: a double-click on Review Game opens one Review tab, not two racing for the game ====
 (() => {
     const bg = workerSource();
-    const ba = bg.indexOf('  if (msg.openReview) {');
     const urls = [], clock = {t: 5000};
     const chrome = {storage: {local: {set: (o, cb) => cb()}}, tabs: {create: ({url}) => urls.push(url)},
                     runtime: {getURL: (p) => 'chrome-extension://x/' + p}};
-    const send = new Function('chrome', 'Date', decls(bg, ['REVIEW_REPEAT_MS', 'lastReviewAsk'])
-        + 'return (msg) => {' + bg.slice(ba, bg.indexOf('\n  }\n', ba) + 4) + '};')(chrome, {now: () => clock.t});
+    const send = new Function('chrome', 'Date', decls(bg, ['REVIEW_REPEAT_MS', 'lastReviewAsk', 'openReview']) + 'return openReview;')(chrome, {now: () => clock.t});
     // the engine went a depth deeper between the two
-    send({openReview: '1. e4 {[%eval 0.30] [%depth 18]} e5'}); clock.t += 300; send({openReview: '1. e4 {[%eval 0.31] [%depth 19]} e5'});
+    send('1. e4 {[%eval 0.30] [%depth 18]} e5'); clock.t += 300; send('1. e4 {[%eval 0.31] [%depth 19]} e5');
     ok('BACKGROUND1-RARE-7: the same game sent twice 300 ms apart opens ONE Review tab', urls.length === 1, urls.length);
-    send({openReview: '1. d4 d5'});
+    send('1. d4 d5');
     ok('BACKGROUND1-RARE-7: ...a different game still opens its own tab', urls.length === 2, urls.length);
-    clock.t += 5000; send({openReview: '1. d4 d5'});
+    clock.t += 5000; send('1. d4 d5');
     ok('BACKGROUND1-RARE-7: ...and the same game asked for again seconds later opens again', urls.length === 3, urls.length);
 })();
 

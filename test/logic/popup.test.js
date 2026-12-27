@@ -1684,10 +1684,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     seq('push({clocks: {mine: 60}})'); c.t = 1000; seq('push({})'); const brief = seq('!!last_clocks'); c.t = 5000; seq('push({})'); const gone = seq('last_clocks');
     ok('a clock that is gone stops pacing the next game: one clock-less push keeps it, a stale one drops it', brief === true && gone === null, {brief, gone}); }
 { const psrc = panelSource(); const csrc = contentSource();
-    const bsrc = workerSource();
-    ok('the worker remembers which tabs have the panel open, and the page asks at boot and reopens it',
-       /if \(msg\.panelState\) \{/.test(bsrc) && /if \(msg\.panelWasOpen\) \{/.test(bsrc)
-       && /sendMessage\(\{panelWasOpen: true, askedAt: Date\.now\(\)\}, \(r\) => \{[^\n]*\s*if \(chrome\.runtime\.lastError \|\| !r\?\.open \|\| overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*toggleOverlay\(\);/.test(csrc));
+    ok('the page asks the worker at boot whether its panel was open, and reopens it (the worker: see WORKER)',
+       /sendMessage\(\{panelWasOpen: true, askedAt: Date\.now\(\)\}, \(r\) => \{[^\n]*\s*if \(chrome\.runtime\.lastError \|\| !r\?\.open \|\| overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*toggleOverlay\(\);/.test(csrc));
     { // A CLOSED PANEL PRESSES NOTHING. The real ticks with every setting on: only the panel differs.
       const cut = (from, to) => csrc.slice(csrc.indexOf(from), csrc.indexOf(to));
       const c = vm.createContext({self: {MephistoPanel: {isBooted: () => c.panel}}, console: {debug() {}}, document: {contains: () => true}, bgLogAlways() {}, tabActive: () => true,
@@ -2578,9 +2576,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const call_backend_src = declSrc(psrc, 'call_backend') + '\n';
     const c = vm.createContext({sent: [], answer: null, TypeError, Error});
     vm.runInContext(`var chrome = {runtime: {sendMessage: async m => { sent.push(m); return answer; }}};` + call_backend_src, c);
-    const w = bsrc.indexOf('if (msg.backendFetch)'), we = bsrc.indexOf('return true;\n  }', w) + 16;
     const wc = vm.createContext({fetched: [], fetch: async (u, i) => { wc.fetched.push([u, i]); return {ok: true, status: 200, url: u, text: async () => '{"bestmove":"e2e4"}'}; }, AbortSignal, TypeError, String, JSON});
-    vm.runInContext(`function handle(msg) { return new Promise(res => { const sendResponse = res; const r = (() => { ${bsrc.slice(w, we)} })(); }); }`, wc);
+    vm.runInContext(declSrc(bsrc, 'backendFetch'), wc);
     (async () => {
         c.answer = {ok: true, status: 200, url: 'http://localhost:9090/analyse', text: '{"x":1}'};
         const r = await vm.runInContext(`call_backend('http://localhost:9090/analyse', {fen: 'f'})`, c);
@@ -2589,9 +2586,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         c.answer = {error: 'Failed to fetch', unreachable: true};
         let t; try { await vm.runInContext(`call_backend('http://localhost:8080/performClick', {})`, c); } catch (e) { t = e; }
         ok('panel: nothing answering is still a TypeError (MPH-E02 and the click fallback key on it)', t instanceof TypeError, String(t));
-        const good = await vm.runInContext(`handle({backendFetch: {url: 'http://localhost:8080/performClick', data: {x0: 1}}})`, wc);
+        const good = await vm.runInContext(`backendFetch({url: 'http://localhost:8080/performClick', data: {x0: 1}})`, wc);
         ok('worker: a known endpoint is fetched with a JSON body and answered with ok/status/text', good.ok === true && good.text === '{"bestmove":"e2e4"}' && wc.fetched[0][1].body === '{"x0":1}', good);
-        const bad = await vm.runInContext(`handle({backendFetch: {url: 'http://localhost:22/x', data: {}}})`, wc);
+        const bad = await vm.runInContext(`backendFetch({url: 'http://localhost:22/x', data: {}})`, wc);
         ok('worker: any other url is refused without a fetch', /not a backend endpoint/.test(bad.error) && wc.fetched.length === 1, bad);
     })().catch(e => { fails++; console.log('FAIL backend relay checks threw: ' + (e && e.stack || e)); });
     const s = contentSource();
@@ -3177,8 +3174,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...and a native host (which streams, over a Port) keeps its own minute for a typed limit',
        rt({engine: 'sf18-native', analysis_limit: 60}, true) === 60000);
     // 2. the worker relay times out on a server that holds the request, before Chrome would end the worker
-    const w = bsrc.indexOf('if (msg.backendFetch)'), we = bsrc.indexOf('return true;\n  }', w) + 16;
-    const body = bsrc.slice(w, we).replace(/const BACKEND_TIMEOUT_MS = \d+;/, 'const BACKEND_TIMEOUT_MS = 300;');
+    const body = declSrc(bsrc, 'backendFetch').replace(/const BACKEND_TIMEOUT_MS = \d+;/, 'const BACKEND_TIMEOUT_MS = 300;');
     const http = require('http');
     const held = [];
     const server = http.createServer((req, res) => { held.push(res); }).listen(0, '127.0.0.1');
@@ -3194,11 +3190,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         // the relay only takes its four URLs: point the 9090 /analyse entry at the held server
         const wb = body.replace("'http://localhost:9090/analyse'", `'http://127.0.0.1:${port}/analyse'`);
         const wc = vm.createContext({fetch, AbortSignal, TypeError, String, JSON});
-        vm.runInContext(`function handle(msg) { return new Promise(res => { const sendResponse = res; (() => { ${wb} })(); }); }`, wc);
+        vm.runInContext(wb, wc);
         const t0 = Date.now();
         let noAnswer;
         const r = await Promise.race([
-            vm.runInContext(`handle({backendFetch: {url: 'http://127.0.0.1:${port}/analyse', data: {fen: 'f', time: 25000}}})`, wc),
+            vm.runInContext(`backendFetch({url: 'http://127.0.0.1:${port}/analyse', data: {fen: 'f', time: 25000}})`, wc),
             new Promise(res => { noAnswer = setTimeout(() => res('no answer after 3 s'), 3000); })]);
         clearTimeout(noAnswer);
         ok('worker: a backend that holds the request is answered with timedOut, not left open', r && r.timedOut === true && r.unreachable === false && Date.now() - t0 < 2500, r);
@@ -4329,7 +4325,6 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 ANALYSISB-6 = SWALLOW-7: a book imported in Settings reaches a panel that had found none ----
 {
     const pj = panelSource();
-    const bg = workerSource();
     const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const F = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     let book = null, asked = 0;
@@ -4351,8 +4346,6 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const before = asked;
     listeners.forEach(f => { try { f({fromOffscreen: true, kind: 'line', line: 'x'}); } catch (e) { /* */ } });
     ok('ANALYSISB-6: other messages do not touch the book state', asked === before);
-    ok('ANALYSISB-6: the worker relays the Settings page\'s bookChanged to every tab',
-       /if \(msg\.bookChanged\) \{[\s\S]{0,200}chrome\.tabs\.query\(\{\}[\s\S]{0,120}chrome\.tabs\.sendMessage\(t\.id, \{bookChanged: true\}/.test(bg));
 }
 // ---- audit 3.1.330 ANALYSISB-7: the panel's explorer box never shows the previous position's book moves ----
 {

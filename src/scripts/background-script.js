@@ -105,6 +105,78 @@ function cloudEnvelope(pv, mateWhite, cpWhite, depth, turn) {
   return {bestmove: pv[0], threat: pv[1] || '(none)', lines: [line]};
 }
 
+// One position asked of a cloud engine: cloudEnvelope's answer, or {error}.
+async function cloudAnalyse({engine, fen, depth, thinkMs}) {
+  const p = CLOUD_PROVIDERS[engine];
+  if (!p) return {error: `unknown cloud engine ${engine}`};
+  const turn = String(fen || '').split(/\s+/)[1] === 'b' ? 'b' : 'w';
+  // By TIME there is no depth: the ceiling lets the time limit it (defaultDepth froze the slider).
+  const fallback = p.takesThinkingTime && thinkMs ? p.maxDepth : p.defaultDepth;
+  const want = Math.max(1, Math.min(p.maxDepth, Math.round(Number(depth) || fallback)));
+  const asked = p.sanitizeFen ? p.sanitizeFen(fen) : fen;
+
+  // One retry, only for what a retry can fix (timeout, rate limit, gateway): seen live, one
+  // request hung past the timeout while curl got the same answer in 130ms.
+  const RETRYABLE = [429, 500, 502, 503, 504];
+  const attempt = async () => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), CLOUD_TIMEOUT_MS);
+    try {
+      const [url, init] = p.request(asked, want, p.takesThinkingTime ? thinkMs : null);
+      const res = await fetch(url, {...init, signal: ctl.signal, cache: 'no-store'});
+      if (!res.ok) {
+        return {retry: RETRYABLE.includes(res.status), rateLimited: res.status === 429,
+                error: res.status === 429
+                  ? `${p.label} is rate-limiting this machine (HTTP 429)`
+                  : `${p.label} answered HTTP ${res.status}`};
+      }
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* an error page, not JSON */ }
+      if (!json) return {retry: false, error: `${p.label} did not return JSON`};
+      // A provider's own refusal comes as 200 + an error body: an error, never a value, or it was
+      // cached and served for 15 s without asking again.
+      const parsed = p.parse(json, turn, want);
+      return parsed?.error ? {retry: false, error: parsed.error} : {value: parsed};
+    } catch (e) {
+      return {retry: e.name === 'AbortError',
+              error: e.name === 'AbortError'
+                ? `${p.label} did not answer within ${CLOUD_TIMEOUT_MS / 1000}s`
+                : `${p.label}: ${e.message}`};
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const key = `${engine}|${want}|${thinkMs || 0}|${asked}`;
+  const hit = cloudCache.get(key);
+  if (hit && Date.now() - hit.at < CLOUD_CACHE_MS) return hit.value;
+  const pending = cloudInFlight.get(key);
+  if (pending) return pending;
+
+  const run = (async () => {
+    let out = await attempt();
+    if (!out.value && out.retry) {
+      await new Promise(r => setTimeout(r, out.rateLimited ? CLOUD_429_PAUSE_MS : CLOUD_RETRY_PAUSE_MS));
+      const second = await attempt();
+      out = second.value ? second : {error: `${second.error} (retried once)`};  // the cause it ended on
+    }
+    const answer = out.value || {error: out.error};
+    if (out.value) {
+      cloudCache.set(key, {at: Date.now(), value: answer});
+      if (cloudCache.size > 200) {
+        for (const [k, v] of cloudCache) if (Date.now() - v.at > CLOUD_CACHE_MS) cloudCache.delete(k);
+      }
+    }
+    return answer;
+  })();
+  cloudInFlight.set(key, run);
+  try {
+    return await run;
+  } finally {
+    cloudInFlight.delete(key);
+  }
+}
+
 // EVERY panelTabs read-modify-write goes through this queue: two tabs writing from one snapshot lost
 // a change. edit(panelTabs) returns the object to store, or nothing to leave it as is.
 let panelTabsQueue = Promise.resolve();
@@ -115,6 +187,25 @@ function editPanelTabs(edit) {
       if (next) chrome.storage.session.set({panelTabs: next}, () => done()); else done();
     });
   })).catch(() => {});
+}
+
+// Which tabs have the panel open, so a full page load (every lichess rematch) can put it back.
+function notePanelState(tabId, state) {
+  if (tabId == null) return;
+  editPanelTabs((panelTabs) => {
+    if (state === 'open') panelTabs[tabId] = 1; else delete panelTabs[tabId];
+    return panelTabs;
+  });
+}
+
+// The first message of every chess page. Never yes in toolbar-popup mode: a tab that missed the closeOverlay
+// broadcast keeps its entry.
+async function panelWasOpen(tabId, askedAt) {
+  if (!pageAskNoted && Number.isFinite(askedAt)) { pageAskNoted = true; mark('page-asked', askedAt); }
+  const {ui_mode} = await chrome.storage.local.get('ui_mode');
+  if (ui_mode === 'popup') return {open: false};
+  const {panelTabs = {}} = await chrome.storage.session.get('panelTabs');
+  return {open: !!panelTabs[tabId]};
 }
 
 // The panel's language, with English for the keys it lacks only: the whole English table was another
@@ -149,47 +240,18 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     if (tabId) chrome.tabs.sendMessage(tabId, msg, () => void chrome.runtime.lastError);
     return;
   }
-  // Most handlers answer with an async result, or {error} when it rejects.
-  const reply = (p) => { p.then(sendResponse).catch(e => sendResponse({error: String(e)})); return true; };
-  // Which tabs have the panel open, so a full page load (every lichess rematch) can put it back.
-  if (msg.panelState) {
-    const id = sender.tab?.id;
-    if (id != null) editPanelTabs((panelTabs) => {
-      if (msg.panelState === 'open') panelTabs[id] = 1; else delete panelTabs[id];
-      return panelTabs;
-    });
-    return;
-  }
-  // Never in toolbar-popup mode: a tab that missed the closeOverlay broadcast keeps its entry.
-  if (msg.panelWasOpen) {   // the first message of every chess page
-    if (!pageAskNoted && Number.isFinite(msg.askedAt)) { pageAskNoted = true; mark('page-asked', msg.askedAt); }
-    chrome.storage.local.get('ui_mode', ({ui_mode}) => {
-      if (ui_mode === 'popup') return sendResponse({open: false});
-      chrome.storage.session.get('panelTabs', ({panelTabs = {}}) => sendResponse({open: !!panelTabs[sender.tab?.id]}));
-    });
-    return true;
-  }
+  const tabId = sender.tab?.id;
+  // answers with the result, or {error} when it rejects
+  const reply = (p) => { Promise.resolve(p).then(sendResponse).catch(e => sendResponse({error: String(e)})); return true; };
+  if (msg.panelState) return void notePanelState(tabId, msg.panelState);
+  if (msg.panelWasOpen) return reply(panelWasOpen(tabId, msg.askedAt));
   // the toolbar popup is about to talk to its tab
   if (msg.needPage) return reply(ensurePage(askerTabId(msg, sender)).then(ok => ({ok})));
   if (msg.nativeHostsSeen) return reply(nativeHostsSeen());
-  // For the Python click backend: a page cannot read its own zoom reliably.
-  if (msg.getZoom) {
-    try { chrome.tabs.getZoom(sender.tab?.id, (z) => sendResponse(chrome.runtime.lastError ? 1 : (z || 1))); }
-    catch { sendResponse(1); }
-    return true;
-  }
+  if (msg.getZoom) return reply(pageZoom(tabId));
   // answered when the document is ready, so 'init' only goes to a live listener; {error} when there is none
   if (msg.ensureOffscreen) return reply(ensureOffscreen().then(() => ({ok: true})));
-  // Panel assets are shipped as bytes, so the page never sees a chrome-extension:// URL (Resource
-  // Timing, issue #35 §3.4).
-  if (msg.getPanelAssets) {
-    const built = buildPanelAssets(msg.getPanelAssets.board);
-    // The panel starts its engine right after this answer: the document loads meanwhile (251 ms measured).
-    const engineHost = ensureOffscreen();
-    engineHost.catch(() => { /* the engine asks again and hears why */ });
-    notePanelOpen(msg.getPanelAssets.askedAt, built, engineHost);
-    return reply(built.then(assets => ({...assets, tabId: sender.tab?.id})));   // the panel talks to its own tab only
-  }
+  if (msg.getPanelAssets) return reply(answerPanelAssets(msg.getPanelAssets, tabId));
   // The panel's scripts, into the document that opens a panel: it asks once.
   if (msg.needPanel) {
     return reply(chrome.scripting.executeScript({target: {tabId: sender.tab.id, documentIds: [sender.documentId]}, files: PANEL_FILES})
@@ -202,50 +264,18 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (msg.oppPrepLookup) return reply(oppPrepLookup(msg.oppPrepLookup));
   if (msg.playerBookLookup) return reply(playerBookLookup(msg.playerBookLookup));
   // Is this a COMPLETE install? The update-only archive omits lib/engine and lib/ort.
-  if (msg.assetsCheck) { checkBundledAssets().then(sendResponse); return true; }
-  // `ok` = can install right now; `enabled` = auto-update switched on (a half set-up switch sends the
-  // notice to the Updates section, not the release page).
-  if (msg.updateReady) {
-    return reply(Promise.all([
-      MephistoUpdater.isReady().catch(() => false),
-      MephistoUpdater.enabled().catch(() => false),
-    ]).then(([ok, enabled]) => ({ok, enabled})));
-  }
-  // openUpdates: the Updates section only. startUpdate: the install runs on the settings page (it holds
-  // the folder permission), armed with a time so it is honoured only briefly.
-  if (msg.openUpdates || msg.startUpdate) {
-    chrome.storage.local.set(msg.openUpdates ? {mephisto_focus_updates: true} : {mephisto_autostart_update: Date.now()}, () => {
-      openSettingsTab().finally(() => sendResponse({ok: true}));
-    });
-    return true;
-  }
+  if (msg.assetsCheck) return reply(checkBundledAssets());
+  if (msg.updateReady) return reply(updateReady());
+  if (msg.openUpdates) return reply(openUpdates({mephisto_focus_updates: true}));
+  if (msg.startUpdate) return reply(openUpdates({mephisto_autostart_update: Date.now()}));
   // `true` from the panel (cached), `{force}` from the Updates page
-  if (msg.updateCheck) return reply(updateCheck(msg.updateCheck?.force));
+  if (msg.updateCheck) return reply(updateCheck(msg.updateCheck.force));
   if (msg.chesscomAnalyze) return reply(chesscomAnalyze(msg.chesscomAnalyze));
-  if (msg.botExploit) {
-    tabOfAsker(msg, sender).then(tab => botExploit(tab, msg.botExploit)).then(sendResponse)
-      .catch(e => sendResponse({ok: false, why: String(e)}));
-    return true;
-  }
+  if (msg.botExploit) return reply(tabOfAsker(msg, sender).then(tab => botExploit(tab, msg.botExploit)).catch(e => ({ok: false, why: String(e)})));
   if (msg.tablebaseLookup) return reply(tablebaseLookup(msg.tablebaseLookup));
   if (msg.tbInfo) return reply(tbInfoForSettings());
-  // The classifier (~11KB) is only for opt-in features, so it is injected on demand into the content
-  // scripts' isolated world. Twice is harmless.
-  if (msg.needClassifier) {
-    const injectTab = sender.tab?.id;   // not `tabId`: the ladder extracts cdpClick's by name
-    if (!injectTab) { sendResponse({ok: false}); return false; }
-    chrome.scripting.executeScript({target: {tabId: injectTab}, files: ['src/scripts/classify-core.js']})
-      .then(() => sendResponse({ok: true}))
-      .catch(e => sendResponse({ok: false, error: String(e)}));
-    return true;
-  }
-  if (msg.tbChanged) {   // the options page changed the tablebase folder
-    tbBrowserReset();
-    tbHost = null;
-    tablebaseCache.clear();
-    sendResponse({ok: true});
-    return false;
-  }
+  if (msg.tbChanged) return reply(tablebaseFolderChanged());   // from the options page
+  if (msg.needClassifier) return reply(injectClassifier(tabId));
   // A /practice/custom drill with no fen in the URL.
   if (msg.ccPracticeFen) return reply(chesscomHeaderFen(sender.tab, /^https:\/\/www\.chess\.com\/practice\/custom/, 'not a practice tab'));
   // chess.com /analysis: a position loaded through Set Up Position states its side to move nowhere in
@@ -253,31 +283,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (msg.ccStartFen) return reply(chesscomHeaderFen(sender.tab, /^https:\/\/www\.chess\.com\/analysis(\/|\?|#|$)/, 'not an analysis tab'));
   // `moves: null` = NO BOOK LOADED (the panel stops asking); [] = loaded, nothing here.
   if (msg.bookLookup) return reply(MephistoBooks.probe(msg.bookLookup.fen).then(moves => ({moves})));
-  // Relayed to every tab: a panel that latched "no book" would never ask again.
-  if (msg.bookChanged) {
-    MephistoBooks.dropCache();
-    chrome.tabs.query({}, tabs => tabs.forEach(t => t.id &&
-      chrome.tabs.sendMessage(t.id, {bookChanged: true}, () => void chrome.runtime.lastError)));
-    sendResponse({ok: true});
-    return;
-  }
-  // Page tracing, printed in THIS console: DevTools on the game tab would stop the background
-  // throttling under investigation.
-  if (msg.bgTrace) {
-    const t = new Date().toISOString().slice(11, 23);
-    console.log(`[bg ${t}] ${msg.bgTrace.from} |`, ...msg.bgTrace.args);
-    const body = traceLineBody(msg.bgTrace.from, msg.bgTrace.args);
-    // A repeat becomes a count with the latest time: Auto-Next alone would flush the whole ring.
-    const prev = traceRing.at(-1);
-    if (prev && prev.body === body) {
-      prev.n++;
-      prev.t = t;
-      return;
-    }
-    traceRing.push({t, body, n: 1});
-    if (traceRing.length > TRACE_RING) traceRing.shift();
-    return;
-  }
+  if (msg.bookChanged) return reply(bookChanged());
+  if (msg.bgTrace) return void noteTrace(msg.bgTrace);
   if (msg.diagnostics) return reply(buildDiagnostics(msg.diagnostics));
   if (msg.puzzleLookup) {
     return reply(PuzzleDB.lookup(msg.puzzleLookup.fen, msg.puzzleLookup.site)
@@ -285,211 +292,20 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   }
   // The panel cannot fetch extension URLs (web_accessible_resources is empty).
   if (msg.i18nStrings) return reply(panelStrings(msg.i18nStrings.lang));
-  if (msg.cloudAnalyse) {
-    (async () => {
-      const {engine, fen, depth, thinkMs} = msg.cloudAnalyse;
-      const p = CLOUD_PROVIDERS[engine];
-      if (!p) return sendResponse({error: `unknown cloud engine ${engine}`});
-      const turn = String(fen || '').split(/\s+/)[1] === 'b' ? 'b' : 'w';
-      // By TIME there is no depth: the ceiling lets the time limit it (defaultDepth froze the slider).
-      const fallback = p.takesThinkingTime && thinkMs ? p.maxDepth : p.defaultDepth;
-      const want = Math.max(1, Math.min(p.maxDepth, Math.round(Number(depth) || fallback)));
-      const asked = p.sanitizeFen ? p.sanitizeFen(fen) : fen;
-
-      // One retry, only for what a retry can fix (timeout, rate limit, gateway): seen live, one
-      // request hung past the timeout while curl got the same answer in 130ms.
-      const RETRYABLE = [429, 500, 502, 503, 504];
-      const attempt = async () => {
-        const ctl = new AbortController();
-        const timer = setTimeout(() => ctl.abort(), CLOUD_TIMEOUT_MS);
-        try {
-          const [url, init] = p.request(asked, want, p.takesThinkingTime ? thinkMs : null);
-          const res = await fetch(url, {...init, signal: ctl.signal, cache: 'no-store'});
-          if (!res.ok) {
-            return {retry: RETRYABLE.includes(res.status), rateLimited: res.status === 429,
-                    error: res.status === 429
-                      ? `${p.label} is rate-limiting this machine (HTTP 429)`
-                      : `${p.label} answered HTTP ${res.status}`};
-          }
-          const text = await res.text();
-          let json = null;
-          try { json = JSON.parse(text); } catch { /* an error page, not JSON */ }
-          if (!json) return {retry: false, error: `${p.label} did not return JSON`};
-          // A provider's own refusal comes as 200 + an error body: an error, never a value, or it was
-          // cached and served for 15 s without asking again.
-          const parsed = p.parse(json, turn, want);
-          return parsed?.error ? {retry: false, error: parsed.error} : {value: parsed};
-        } catch (e) {
-          return {retry: e.name === 'AbortError',
-                  error: e.name === 'AbortError'
-                    ? `${p.label} did not answer within ${CLOUD_TIMEOUT_MS / 1000}s`
-                    : `${p.label}: ${e.message}`};
-        } finally {
-          clearTimeout(timer);
-        }
-      };
-      const key = `${engine}|${want}|${thinkMs || 0}|${asked}`;
-      const hit = cloudCache.get(key);
-      if (hit && Date.now() - hit.at < CLOUD_CACHE_MS) return sendResponse(hit.value);
-      const pending = cloudInFlight.get(key);
-      if (pending) return sendResponse(await pending);
-
-      const run = (async () => {
-        let out = await attempt();
-        if (!out.value && out.retry) {
-          await new Promise(r => setTimeout(r, out.rateLimited ? CLOUD_429_PAUSE_MS : CLOUD_RETRY_PAUSE_MS));
-          const second = await attempt();
-          out = second.value ? second : {error: `${second.error} (retried once)`};  // the cause it ended on
-        }
-        const answer = out.value || {error: out.error};
-        if (out.value) {
-          cloudCache.set(key, {at: Date.now(), value: answer});
-          if (cloudCache.size > 200) {
-            for (const [k, v] of cloudCache) if (Date.now() - v.at > CLOUD_CACHE_MS) cloudCache.delete(k);
-          }
-        }
-        return answer;
-      })();
-      cloudInFlight.set(key, run);
-      try {
-        sendResponse(await run);
-      } finally {
-        cloudInFlight.delete(key);
-      }
-    })();
-    return true;
-  }
-
-  // Capture here (only the worker can), recognise in the offscreen document (it has onnxruntime).
-  if (msg.captureAndRecognize) {
-    return reply((async () => {
-      // Only the ASKER's own window, and only while it shows the asker: with no windowId a
-      // Follow-screen loop in a background tab read another tab's board.
-      const tab = await tabOfAsker(msg, sender);
-      if (!tab || tab.id == null) return {error: 'no sender tab'};
-      // sender.tab is a snapshot from the send, and the capture takes whatever the window shows NOW: the
-      // window's active tab is read again before and after it, so a tab switch in between drops the
-      // frame instead of reading another tab's board.
-      const shown = async () => {
-        const [act] = await chrome.tabs.query({active: true, windowId: tab.windowId}).catch(() => []);
-        return act?.id === tab.id;
-      };
-      if (!tab.active || !(await shown())) return {error: 'tab is not visible'};
-      // JPEG, not PNG: megabytes of lossless encode for a frame downsampled to 256x256 (see
-      // SNAP_JPEG_QUALITY).
-      const t0 = Date.now();
-      const dataUri = await chrome.tabs.captureVisibleTab(tab.windowId,
-                                                         {format: 'jpeg', quality: SNAP_JPEG_QUALITY});
-      const tCap = Date.now() - t0;
-      // a panel that hid itself for the frame can come back now, not after the read
-      const notify = msg.captureAndRecognize.notify;
-      if (typeof notify === 'string') chrome.tabs.sendMessage(tab.id, {snapCaptured: notify}, () => void chrome.runtime.lastError);
-      if (!(await shown())) return {error: 'tab is not visible'};
-      await ensureOffscreen();
-      const t1 = Date.now();
-      // clientId: the cached board box is per panel, or same-sized windows shared one crop
-      const res = await chrome.runtime.sendMessage({recognizeBoard: {
-          dataUri, crop: msg.captureAndRecognize.crop, variant: msg.captureAndRecognize.variant,
-          clientId: String(tab.id)}});
-      // Split: the encoder and the model need different fixes. Bytes, not base64 characters.
-      snapCaptureMs = tCap; snapRecogniseMs = Date.now() - t1;
-      snapStages = res?.timing || null;
-      snapBytes = Math.round((dataUri.length - dataUri.indexOf(',') - 1) * 3 / 4);
-      return res || {error: 'no response from recogniser'};
-    })());
-  }
+  if (msg.cloudAnalyse) return reply(cloudAnalyse(msg.cloudAnalyse));
+  if (msg.captureAndRecognize) return reply(captureAndRecognize(msg, sender));
   if (msg.getPieces) return reply(buildPieces(msg.pieceSet, msg.pieceExt).then(pieces => ({pieces})));
-  // LOCAL BACKENDS GO THROUGH HERE: from the page a JSON POST needs a CORS preflight neither server
-  // answers (GitHub issue 2). Only these endpoints, so this is no general localhost proxy.
-  if (msg.backendFetch) {
-    const {url, data} = msg.backendFetch;
-    const BACKEND_URLS = ['http://localhost:8080/performClick', 'http://localhost:8080/performDrag',
-                          'http://localhost:9090/configure', 'http://localhost:9090/analyse'];
-    if (!BACKEND_URLS.includes(url)) { sendResponse({error: `not a backend endpoint: ${url}`}); return; }
-    // Under Chrome's 30 s fetch limit, which kills the worker and all its state. The panel asks for
-    // at most 25 s (REMOTE_HTTP_MAX_RT), so this only fires on a hung server.
-    const BACKEND_TIMEOUT_MS = 28000;
-    fetch(url, {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify(data), signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS)})
-      .then(async res => sendResponse({ok: res.ok, status: res.status, url: res.url, text: await res.text()}))
-      // a TypeError is fetch's "nothing answered"; the panel keeps telling that apart from a real error
-      .catch(e => sendResponse({error: String(e?.message || e), unreachable: e instanceof TypeError,
-                                timedOut: e?.name === 'TimeoutError', ms: BACKEND_TIMEOUT_MS}));
-    return true;
-  }
+  if (msg.backendFetch) return reply(backendFetch(msg.backendFetch));
   // Is somebody at the computer? Grind Mode asks before it starts a game; 15 s is the least Chrome takes.
-  if (msg.idleSeconds) {
-    chrome.idle.queryState(Math.max(15, msg.idleSeconds), state => sendResponse({state}));
-    return true;
-  }
-  // Trusted clicks: chrome.debugger is unavailable to a content script. Tab rules: askerTabId.
-  if (msg.cdpClick) {
-    const tabId = askerTabId(msg, sender);
-    if (!tabId) { sendResponse({error: 'no sender tab'}); return; }
-    if (Number.isFinite(msg.sentAt)) {
-      hopLastMs = Math.max(0, Date.now() - msg.sentAt);
-      if (hopLastMs > hopWorstMs) hopWorstMs = hopLastMs;
-    }
-    // Per-click accounting (avg 6ms/dispatch cannot explain a 1.6s click): the caller subtracts
-    // workerMs and dispMs from its round trip, and what is left is outside this file.
-    const workerT0 = Date.now(), calls0 = cdpCalls, total0 = cdpTotalMs;
-    const account = () => ({workerMs: Date.now() - workerT0, disp: cdpCalls - calls0, dispMs: cdpTotalMs - total0});
-    cdpClick(tabId, msg.x, msg.y, msg.travelMs, msg.through)
-      .then(() => sendResponse({ok: true, ...account()}))
-      .catch(e => sendResponse({error: String(e), refused: !!e?.attachRefused, ...account()}));
-    return true;
-  }
-  if (msg.cdpDrag) {
-    const tabId = askerTabId(msg, sender);
-    if (!tabId) { sendResponse({error: 'no sender tab'}); return; }
-    cdpDrag(tabId, msg.x1, msg.y1, msg.x2, msg.y2, msg.travelMs, msg.through)
-        .then(() => sendResponse({ok: true}))
-        .catch(e => sendResponse({error: String(e), refused: !!e?.attachRefused}));
-    return true;
-  }
-  if (msg.cdpHover) {   // nothing waits on a drift: answered at once
-    const tabId = askerTabId(msg, sender);
-    if (!tabId) { sendResponse({error: 'no sender tab'}); return; }
-    cdpHover(tabId, msg.legs, msg.rect).catch(() => {});
-    sendResponse({ok: true});
-    return;
-  }
-  // Attach only: a move raises the infobar before it measures squares.
-  if (msg.cdpWarm) {
-    const tabId = askerTabId(msg, sender);
-    if (!tabId) { sendResponse({error: 'no sender tab'}); return; }
-    const doc = String(sender.tab ? sender.documentId ?? '' : msg.docId ?? '');   // see warmRefused
-    if (warmRefused.get(tabId) === doc && !attached.has(tabId)) { sendResponse({skipped: true}); return; }
-    cdpInputTabs.add(tabId);
-    cdpAttach(tabId).then(() => { warmRefused.delete(tabId); sendResponse({ok: true}); })
-      .catch(e => { if (e?.attachRefused) warmRefused.set(tabId, doc); sendResponse({refused: !!e?.attachRefused, error: String(e)}); });
-    return true;
-  }
-  // Exact prefixes, never a host check: a page must not steer this at an arbitrary URL (issue #36 §1).
-  if (msg.openUrl) {
-    const ALLOWED = ['https://lichess.org/analysis/',
-                     'https://github.com/IchNukeDichWeg/Mephisto/releases'];
-    if (ALLOWED.some(prefix => msg.openUrl.startsWith(prefix))) chrome.tabs.create({url: msg.openUrl});
-    return;
-  }
-  if (msg.openOptions) {
-    chrome.runtime.openOptionsPage();
-    return;
-  }
-  // Review Game: park the PGN (stamped, so an untaken one goes stale) and open Review in a NEW tab;
-  // openOptionsPage would reuse a settings tab and throw away a review on screen there.
-  if (msg.openReview) {
-    if (typeof msg.openReview !== 'string' || msg.openReview.length > 200000) return;
-    // A double-click or a hotkey fired twice sent the game twice: two tabs raced for the one parked PGN,
-    // so one opened empty or both ran a full review. The same game again inside REVIEW_REPEAT_MS opens
-    // no second tab. Compared without its comments: the evaluation of the last move changes while the engine thinks.
-    const now = Date.now(), game = msg.openReview.replace(/\{[^}]*\}/g, '');
-    if (game === lastReviewAsk.pgn && now - lastReviewAsk.at < REVIEW_REPEAT_MS) return;
-    lastReviewAsk = {pgn: game, at: now};
-    chrome.storage.local.set({mephisto_review_pgn: {pgn: msg.openReview, at: Date.now()}}, () =>
-      chrome.tabs.create({url: chrome.runtime.getURL('src/options/options.html#review')}));
-    return;
-  }
+  if (msg.idleSeconds) return reply(chrome.idle.queryState(Math.max(15, msg.idleSeconds)).then(state => ({state})));
+  // Tab rules: askerTabId.
+  if (msg.cdpClick) return reply(answerClick(msg, askerTabId(msg, sender)));
+  if (msg.cdpDrag) return reply(answerDrag(msg, askerTabId(msg, sender)));
+  if (msg.cdpHover) return reply(answerHover(msg, askerTabId(msg, sender)));
+  if (msg.cdpWarm) return reply(answerWarm(msg, sender, askerTabId(msg, sender)));
+  if (msg.openUrl) return void openUrl(msg.openUrl);
+  if (msg.openOptions) return void chrome.runtime.openOptionsPage();
+  if (msg.openReview) return void openReview(msg.openReview);
 });
 
 // Panel assets, fetched extension-side and inlined (no page-visible extension URLs)
@@ -562,9 +378,31 @@ async function openSettingsTab() {
   await chrome.tabs.create({url: page + '#settings/general'}).catch(() => {});
 }
 
+// The way in from the update notice. `flag` tells the page what to do: show the Updates section, or run the install
+// (the page holds the folder permission; armed with a time, so it is honoured only briefly).
+async function openUpdates(flag) {
+  await chrome.storage.local.set(flag).catch(() => { /* a full disk: the page still opens */ });
+  await openSettingsTab().catch(() => {});
+  return {ok: true};
+}
+
 // Review Game's last hand-off, so a repeat of the same game a moment later opens no second tab
 const REVIEW_REPEAT_MS = 2000;
 let lastReviewAsk = {pgn: null, at: 0};
+
+// Review Game: park the PGN (stamped, so an untaken one goes stale) and open Review in a NEW tab;
+// openOptionsPage would reuse a settings tab and throw away a review on screen there.
+function openReview(pgn) {
+  if (typeof pgn !== 'string' || pgn.length > 200000) return;
+  // A double-click or a hotkey fired twice sent the game twice: two tabs raced for the one parked PGN,
+  // so one opened empty or both ran a full review. The same game again inside REVIEW_REPEAT_MS opens
+  // no second tab. Compared without its comments: the evaluation of the last move changes while the engine thinks.
+  const now = Date.now(), game = pgn.replace(/\{[^}]*\}/g, '');
+  if (game === lastReviewAsk.pgn && now - lastReviewAsk.at < REVIEW_REPEAT_MS) return;
+  lastReviewAsk = {pgn: game, at: now};
+  chrome.storage.local.set({mephisto_review_pgn: {pgn, at: Date.now()}}, () =>
+    chrome.tabs.create({url: chrome.runtime.getURL('src/options/options.html#review')}));
+}
 
 const STARTUP_KEEP = 5;   // enough to tell a one-off from a pattern
 // Restarts of the browser have their own list: any page load after 30 s of quiet is a cold start, so five
@@ -615,6 +453,23 @@ const traceRing = [];
 function traceLineBody(from, args) {
   return (`${from} | ` + args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' '))
     .replace(/chrome-extension:\/\/[a-p]{32}\//g, '');
+}
+
+// Page tracing, printed in THIS console: DevTools on the game tab would stop the background
+// throttling under investigation.
+function noteTrace({from, args}) {
+  const t = new Date().toISOString().slice(11, 23);
+  console.log(`[bg ${t}] ${from} |`, ...args);
+  const body = traceLineBody(from, args);
+  // A repeat becomes a count with the latest time: Auto-Next alone would flush the whole ring.
+  const prev = traceRing.at(-1);
+  if (prev && prev.body === body) {
+    prev.n++;
+    prev.t = t;
+    return;
+  }
+  traceRing.push({t, body, n: 1});
+  if (traceRing.length > TRACE_RING) traceRing.shift();
 }
 
 async function offscreenStat() {   // tells a silent engine from a missing one
@@ -699,6 +554,13 @@ async function checkBundledAssets() {
                  '-- this looks like the update-only archive extracted over an incomplete install');
   }
   return bundledAssets;
+}
+
+// `ok` = can install right now; `enabled` = auto-update switched on (a half set-up switch sends the
+// notice to the Updates section, not the release page).
+async function updateReady() {
+  const [ok, enabled] = await Promise.all([MephistoUpdater.isReady().catch(() => false), MephistoUpdater.enabled().catch(() => false)]);
+  return {ok, enabled};
 }
 
 const VERSION_TAG = /^v?\d+(\.\d+)*$/;   // a release tag that names a version (v3.1.330), not engines-v2
@@ -955,6 +817,13 @@ async function tbInfoForSettings() {
     return {error: 'the installed native host predates tablebase probing - ' + MephistoI18n.nativeUpdate()};
   }
   return found.info;
+}
+
+function tablebaseFolderChanged() {
+  tbBrowserReset();
+  tbHost = null;
+  tablebaseCache.clear();
+  return {ok: true};
 }
 
 // chess.com's game review v2 (wss://analysis.chess.com/v2/game-review) speaks PROTOBUF. The encoder
@@ -1260,6 +1129,34 @@ async function tabOfAsker(msg, sender) {
   return id === undefined ? undefined : chrome.tabs.get(id).catch(() => undefined);
 }
 
+// Relayed to every tab: a panel that latched "no book" would never ask again.
+function bookChanged() {
+  MephistoBooks.dropCache();
+  chrome.tabs.query({}, tabs => tabs.forEach(t => t.id &&
+    chrome.tabs.sendMessage(t.id, {bookChanged: true}, () => void chrome.runtime.lastError)));
+  return {ok: true};
+}
+
+// The classifier (~11KB) is only for opt-in features, so it is injected on demand into the content
+// scripts' isolated world. Twice is harmless.
+async function injectClassifier(tabId) {
+  if (!tabId) return {ok: false};
+  try {
+    await chrome.scripting.executeScript({target: {tabId}, files: ['src/scripts/classify-core.js']});
+    return {ok: true};
+  } catch (e) { return {ok: false, error: String(e)}; }
+}
+
+// For the Python click backend: a page cannot read its own zoom reliably.
+const pageZoom = (tabId) => chrome.tabs.getZoom(tabId).then(z => z || 1, () => 1);
+
+// Exact prefixes, never a host check: a page must not steer this at an arbitrary URL (issue #36 §1).
+function openUrl(url) {
+  const ALLOWED = ['https://lichess.org/analysis/',
+                   'https://github.com/IchNukeDichWeg/Mephisto/releases'];
+  if (ALLOWED.some(prefix => url.startsWith(prefix))) chrome.tabs.create({url});
+}
+
 // The start position of the chess.com board in `tab`: the FEN header of the game its board holds. It survives the
 // whole game; getFEN() only helps at move 0. Read in the page's own world, gated on the tab's REAL url.
 async function chesscomHeaderFen(tab, page, why) {
@@ -1385,6 +1282,26 @@ function cacheAdd(map, max, key, value) {
   map.set(key, value);
 }
 
+// LOCAL BACKENDS GO THROUGH HERE: from the page a JSON POST needs a CORS preflight neither server
+// answers (GitHub issue 2). Only these endpoints, so this is no general localhost proxy.
+async function backendFetch({url, data}) {
+  const BACKEND_URLS = ['http://localhost:8080/performClick', 'http://localhost:8080/performDrag',
+                        'http://localhost:9090/configure', 'http://localhost:9090/analyse'];
+  if (!BACKEND_URLS.includes(url)) return {error: `not a backend endpoint: ${url}`};
+  // Under Chrome's 30 s fetch limit, which kills the worker and all its state. The panel asks for
+  // at most 25 s (REMOTE_HTTP_MAX_RT), so this only fires on a hung server.
+  const BACKEND_TIMEOUT_MS = 28000;
+  try {
+    const res = await fetch(url, {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'},
+                                  body: JSON.stringify(data), signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS)});
+    return {ok: res.ok, status: res.status, url: res.url, text: await res.text()};
+  } catch (e) {
+    // a TypeError is fetch's "nothing answered"; the panel keeps telling that apart from a real error
+    return {error: String(e?.message || e), unreachable: e instanceof TypeError,
+            timedOut: e?.name === 'TimeoutError', ms: BACKEND_TIMEOUT_MS};
+  }
+}
+
 // Lichess's explorer needs OAuth (401 without), and its ACAO * forbids cookies: a per-user token is
 // the only way in. No token is normal; the caller reports the 401.
 async function lichessAuthHeader() {
@@ -1438,6 +1355,17 @@ function buildPanelAssets(board) {
   const forget = () => { if (panelAssetCache?.p === p) panelAssetCache = null; };
   p.then(({html}) => { if (!html) forget(); }, forget);
   return p;
+}
+
+// The panel's files are shipped as bytes, so the page never sees a chrome-extension:// URL (Resource
+// Timing, issue #35 §3.4).
+function answerPanelAssets({board, askedAt}, tabId) {
+  const built = buildPanelAssets(board);
+  // The panel starts its engine right after this answer: the document loads meanwhile (251 ms measured).
+  const engineHost = ensureOffscreen();
+  engineHost.catch(() => { /* the engine asks again and hears why */ });
+  notePanelOpen(askedAt, built, engineHost);
+  return built.then(files => ({...files, tabId}));   // the panel talks to its own tab only
 }
 
 async function loadPanelAssets(want) {
@@ -1864,6 +1792,50 @@ chrome.debugger.onDetach?.addListener((src) => {
   if (src.tabId) forgetCdpTab(src.tabId);
 });
 
+// The debugger messages of a panel (chrome.debugger is unavailable to a content script), each for its asker's tab.
+const NO_TAB = {error: 'no sender tab'};
+const cdpError = (e) => ({error: String(e), refused: !!e?.attachRefused});
+
+async function answerClick(msg, tabId) {
+  if (!tabId) return NO_TAB;
+  if (Number.isFinite(msg.sentAt)) {
+    hopLastMs = Math.max(0, Date.now() - msg.sentAt);
+    if (hopLastMs > hopWorstMs) hopWorstMs = hopLastMs;
+  }
+  // Per-click accounting (avg 6ms/dispatch cannot explain a 1.6s click): the caller subtracts
+  // workerMs and dispMs from its round trip, and what is left is outside this file.
+  const workerT0 = Date.now(), calls0 = cdpCalls, total0 = cdpTotalMs;
+  const said = await cdpClick(tabId, msg.x, msg.y, msg.travelMs, msg.through).then(() => ({ok: true}), cdpError);
+  return {...said, workerMs: Date.now() - workerT0, disp: cdpCalls - calls0, dispMs: cdpTotalMs - total0};
+}
+
+async function answerDrag(msg, tabId) {
+  if (!tabId) return NO_TAB;
+  return cdpDrag(tabId, msg.x1, msg.y1, msg.x2, msg.y2, msg.travelMs, msg.through).then(() => ({ok: true}), cdpError);
+}
+
+function answerHover(msg, tabId) {
+  if (!tabId) return NO_TAB;
+  cdpHover(tabId, msg.legs, msg.rect).catch(() => {});
+  return {ok: true};   // at once: nothing waits on a drift
+}
+
+// Attach only: a move raises the infobar before it measures squares.
+async function answerWarm(msg, sender, tabId) {
+  if (!tabId) return NO_TAB;
+  const doc = String(sender.tab ? sender.documentId ?? '' : msg.docId ?? '');   // see warmRefused
+  if (warmRefused.get(tabId) === doc && !attached.has(tabId)) return {skipped: true};
+  cdpInputTabs.add(tabId);
+  try {
+    await cdpAttach(tabId);
+    warmRefused.delete(tabId);
+    return {ok: true};
+  } catch (e) {
+    if (e?.attachRefused) warmRefused.set(tabId, doc);
+    return cdpError(e);
+  }
+}
+
 // Puzzle payloads over the debugger: chess.com's Puzzle Rush takes its own fetch before the page probe
 // installs (measured: 16-20KB of puzzles returned while the probe saw none). OPT-IN: it raises the
 // "being debugged" infobar.
@@ -2153,6 +2125,44 @@ async function ensureOffscreen() {
     }
   })().finally(() => { offscreenCreating = null; });
   return offscreenCreating;
+}
+
+// Read Position and Follow: the capture is made here (only the worker can), the reading in the engine document (it
+// has onnxruntime).
+async function captureAndRecognize(msg, sender) {
+  // Only the ASKER's own window, and only while it shows the asker: with no windowId a
+  // Follow-screen loop in a background tab read another tab's board.
+  const tab = await tabOfAsker(msg, sender), want = msg.captureAndRecognize;
+  if (!tab || tab.id == null) return {error: 'no sender tab'};
+  // sender.tab is a snapshot from the send, and the capture takes whatever the window shows NOW: the
+  // window's active tab is read again before and after it, so a tab switch in between drops the
+  // frame instead of reading another tab's board.
+  const shown = async () => {
+    const [act] = await chrome.tabs.query({active: true, windowId: tab.windowId}).catch(() => []);
+    return act?.id === tab.id;
+  };
+  if (!tab.active || !(await shown())) return {error: 'tab is not visible'};
+  // JPEG, not PNG: megabytes of lossless encode for a frame downsampled to 256x256 (see
+  // SNAP_JPEG_QUALITY).
+  const t0 = Date.now();
+  const dataUri = await chrome.tabs.captureVisibleTab(tab.windowId,
+                                                     {format: 'jpeg', quality: SNAP_JPEG_QUALITY});
+  const tCap = Date.now() - t0;
+  // a panel that hid itself for the frame can come back now, not after the read
+  const notify = want.notify;
+  if (typeof notify === 'string') chrome.tabs.sendMessage(tab.id, {snapCaptured: notify}, () => void chrome.runtime.lastError);
+  if (!(await shown())) return {error: 'tab is not visible'};
+  await ensureOffscreen();
+  const t1 = Date.now();
+  // clientId: the cached board box is per panel, or same-sized windows shared one crop
+  const res = await chrome.runtime.sendMessage({recognizeBoard: {
+      dataUri, crop: want.crop, variant: want.variant,
+      clientId: String(tab.id)}});
+  // Split: the encoder and the model need different fixes. Bytes, not base64 characters.
+  snapCaptureMs = tCap; snapRecogniseMs = Date.now() - t1;
+  snapStages = res?.timing || null;
+  snapBytes = Math.round((dataUri.length - dataUri.indexOf(',') - 1) * 3 / 4);
+  return res || {error: 'no response from recogniser'};
 }
 
 mark('ready');
