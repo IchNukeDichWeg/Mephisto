@@ -142,6 +142,13 @@ function askerTabId(msg, sender) {
 }
 
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+  // Engine output, by far the most frequent message. It reaches extension pages only: relayed to the panel's tab,
+  // whose id starts the clientId (the toolbar popup hears the engine document itself).
+  if (msg.fromOffscreen) {
+    const tabId = parseInt(msg.clientId, 10);
+    if (tabId) chrome.tabs.sendMessage(tabId, msg, () => void chrome.runtime.lastError);
+    return;
+  }
   // Most handlers answer with an async result, or {error} when it rejects.
   const reply = (p) => { p.then(sendResponse).catch(e => sendResponse({error: String(e)})); return true; };
   // Which tabs have the panel open, so a full page load (every lichess rematch) can put it back.
@@ -482,11 +489,6 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     chrome.storage.local.set({mephisto_review_pgn: {pgn: msg.openReview, at: Date.now()}}, () =>
       chrome.tabs.create({url: chrome.runtime.getURL('src/options/options.html#review')}));
     return;
-  }
-  // Offscreen engine output reaches extension pages only: relay it to the panel's tab (clientId == tabId).
-  if (msg.fromOffscreen && msg.clientId && msg.clientId !== 'toolbar') {
-    const tabId = parseInt(msg.clientId, 10);
-    if (tabId) chrome.tabs.sendMessage(tabId, msg, () => void chrome.runtime.lastError);
   }
 });
 

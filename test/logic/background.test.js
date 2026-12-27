@@ -264,7 +264,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const chrome = {
             runtime: rest({id: 'ext', lastError: undefined, getURL: (f) => 'chrome-extension://ext/' + f, getManifest: () => ({version: '0'}), getContexts: async () => [], sendMessage: async () => {}}, 'runtime'),
             tabs: rest({query: (q, cb) => answer(tabs, cb), get: async (id) => tabs.find(t => t.id === id), create: async (o) => { did.push('open ' + o.url); return {id: 99}; },
-                update: async () => {}, sendMessage: (id, m, cb) => answer(undefined, cb)}, 'tabs'),
+                update: async () => {}, sendMessage: (id, m, cb) => { if (m.fromOffscreen) did.push(`tab ${id} ${m.kind}`); return answer(undefined, cb); }}, 'tabs'),
             storage: {local: area('local'), session: area('session'), onChanged: event('changed')},
             debugger: rest({getTargets: (cb) => answer([], cb), attach: (t, v, cb) => { did.push('attach ' + t.tabId); answer(undefined, cb); }, detach: (t, cb) => { did.push('detach ' + t.tabId); answer(undefined, cb); },
                 sendCommand: (t, m, o, cb) => { did.push(`${m} ${t.tabId}`); return answer(m === 'Network.getResponseBody' ? {body: '{"puzzles":1}', base64Encoded: false} : {}, cb); }}, 'debugger'),
@@ -310,6 +310,12 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const start = [await w.ask({startUpdate: true}), w.did.splice(0)], at = w.store.local.mephisto_autostart_update;
         ok('WORKER: "Update" opens Settings and arms the install with the time of the click', JSON.stringify(start) === '[{"ok":true},["open chrome-extension://ext/src/options/options.html#settings/general"]]'
             && at >= before && at <= Date.now(), [start, at]);
+    }
+    {
+        const w = await worker(), out = (clientId, more) => w.ask({fromOffscreen: true, clientId, kind: 'line', line: 'info depth 1', ...more});
+        eq('WORKER: engine output goes to the tab whose id starts its client id, and gets no answer', [await out('7'), await out('8:m2'), w.did.splice(0)], [...Array(2).fill('no answer'), ['tab 7 line', 'tab 8 line']]);
+        eq('WORKER: ...the toolbar popup\'s, and output with no client, go to no tab', [await out('toolbar'), await out(undefined), w.did.splice(0)], [...Array(2).fill('no answer'), []]);
+        eq('WORKER: ...and nothing in it is read as a request', [await out('7', {openReview: '1. e4', startUpdate: true}), w.did.splice(0)], ['no answer', ['tab 7 line']]);
     }
     {
         const FEN = 'r3k2r/pp3ppp/2n1bn2/3pp3/3P4/2N1PN2/PP3PPP/R1BQ1RK1 b kq - 0 1', board = (game) => ({querySelector: (q) => q === 'wc-chess-board' ? {game} : null});
