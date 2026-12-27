@@ -2749,6 +2749,20 @@ function on_engine_response(message) {
     }
 }
 
+// A search that is stopped in the middle of a depth leaves holes in its last set, and they would stand in the list
+// and on the board until the next position. They are filled from the depth before, with moves not shown yet;
+// after the move decision, which goes by one depth alone.
+function fill_stopped_lines() {
+    const {lines, set_before = []} = last_eval;
+    let filled = false;
+    for (let i = 1; i < lines.length; i++) {
+        if (lines[i]) continue;
+        const line = set_before.find(l => l && !lines.some(x => x?.move === l.move));
+        if (line) { lines[i] = line; filled = true; }
+    }
+    if (filled) { render_alt_lines(); draw_moves(); }
+}
+
 // The search's answer: it ends the search, and the move decision sees every line painted.
 function on_search_bestmove(message) {
     search_active = false;
@@ -2757,6 +2771,7 @@ function on_search_bestmove(message) {
     flush_line_paint();
     decide_move(best, threat);
     refresh_human_error(true);   // after the move decision, so display work can never delay a move
+    fill_stopped_lines();
     say_limit_reached();
     // an engine-advice bench deferred by a running search runs now (POPUP4-4)
     if (advice_bench_owed()) {
@@ -2822,7 +2837,10 @@ function store_engine_line(line) {
     }
     last_eval.activeLines = Math.max(last_eval.activeLines, pvIdx + 1);
     // the built-in engine's line 1 starts a new set; a native engine's other lines stay until they are replaced
-    if (pvIdx === 0 && !is_remote()) last_eval.lines = new Array(config.multiple_lines);
+    if (pvIdx === 0 && !is_remote()) {
+        last_eval.set_before = last_eval.lines;
+        last_eval.lines = new Array(config.multiple_lines);
+    }
     last_eval.lines[pvIdx] = line;
     schedule_line_paint();
 }

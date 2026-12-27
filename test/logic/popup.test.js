@@ -8156,7 +8156,7 @@ const G1 = (() => {
 // ---- G1: on_engine_response parses an info line into last_eval (white-relative score, wdl, pv) ----
 {
     const {ok, make, run} = G1;
-    const c = make(['on_engine_response', 'on_search_bestmove', 'parse_info_line', 'store_engine_line', 'track_premove_line', 'decide_move', 'request_automove'],
+    const c = make(['on_engine_response', 'on_search_bestmove', 'fill_stopped_lines', 'parse_info_line', 'store_engine_line', 'track_premove_line', 'decide_move', 'request_automove'],
         `var turn = 'b'; var config = {premove: false, multiple_lines: 2}; var last_eval = {fen: 'F', activeLines: 0, lines: [], shallow: null};
          var pending_stops = 0, stop_charged_at = 0, last_info_at = 0, revive_attempts = 3, is_calculating = false, prog = 0, search_active = true, one_pass_owed = 1;
          var download_progress_text = () => null; var is_remote = () => false; var painted = 0; var schedule_line_paint = () => painted++;
@@ -8179,6 +8179,19 @@ const G1 = (() => {
         JSON.stringify(run(c, `best`)) === '[["e7e5","g1f3",true]]' && run(c, `search_active + ',' + one_pass_owed`) === 'false,0');
     run(c, `on_engine_response('info string NNUE evaluation using nn-1c0000000000.nnue enabled')`);
     ok('G1: on_engine_response: the net named in an info string is recorded', run(c, `engine_net_seen`) === 'nn-1c0000000000.nnue');
+}
+
+// ---- a search stopped in the middle of a depth: the list has no hole, the move decision has seen one depth only ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['on_search_bestmove', 'fill_stopped_lines', 'store_engine_line'], `var config = {multiple_lines: 4}, last_eval = {fen: 'F', activeLines: 0, lines: []}, log = [], search_active = true, one_pass_owed = 0, HZ_SHALLOW_DEPTH = 99;
+        var is_remote = () => false, track_premove_line = () => {}, schedule_line_paint = () => {}, flush_line_paint = () => {}, refresh_human_error = () => {}, say_limit_reached = () => {}, advice_bench_owed = () => false;
+        var shown = () => last_eval.lines.length + ':' + [0, 1, 2, 3].map(i => last_eval.lines[i]?.move ?? '-').join(' '), decide_move = () => log.push('decide ' + shown()), render_alt_lines = () => log.push('list ' + shown()), draw_moves = () => log.push('arrows');
+        var depth = (d, ...moves) => moves.forEach((move, i) => store_engine_line({multipv: i + 1, depth: d, move}));`);
+    const end = (code) => run(c, `log = []; last_eval = {fen: 'F', activeLines: 0, lines: []}; ${code}; on_search_bestmove('bestmove a'); log.join('|')`);
+    const cut = end(`depth(8, 'a', 'b', 'c', 'd'); depth(9, 'c', 'a')`), whole = end(`depth(8, 'a', 'b', 'c', 'd'); depth(9, 'b', 'a', 'd', 'c')`), first = end(`depth(1, 'a', 'b')`);
+    ok('STOPPED: the lines that are missing come from the depth before, each move once, after the decision', cut === 'decide 4:c a - -|list 4:c a b d|arrows', cut);
+    ok('STOPPED: a whole set, and a search with no depth before it, are left as they are', whole === 'decide 4:b a d c' && first === 'decide 4:a b - -', [whole, first]);
 }
 
 // ---- a remote answer: the streamed line still waiting is painted first, and the move decision comes before display work ----
