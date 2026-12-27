@@ -5684,6 +5684,15 @@ print(json.dumps(r))`;
         ok('ARROWS: a closed panel asks and draws nothing more', [r.sent.length, labels.length].join() === shut, [shut, r.sent.length, labels.length]);
     }
     {
+        // two arrows, and no answer for either: the first times out at 8 s, the second at 16
+        const labels = [], r = rig('user-arrows.js', 'userArrows', {config: {user_arrow_evals: true, user_arrow_replies: 0, variant: 'chess'}, last_eval: {fen: START}, pawns_text: String, arrow_pov: (w) => w,
+            send_to_active_tab: (m) => labels.push(m.items.map(i => i.label).join())});
+        r.world.deaf = true; r.P.set_user_arrows(['e2e4', 'd2d4']); await r.clock.run(20000); const both = labels.at(-1);
+        r.world.deaf = false; await r.clock.run(20000); const first = labels.at(-1); await r.clock.run(8000);
+        eq('ARROWS: an arrow that times out later does not hold back the second try of the one before', [both, first, labels.at(-1)], ['\u2013,\u2013', '-30,\u2013', '-30,-30']);
+        r.P.close_user_arrows();
+    }
+    {
         // the first download fails: every arrow shows the dash after one try, and both evals come when it works again
         const labels = [], host = {fails: 'MPH-N01'}, r = rig('user-arrows.js', 'userArrows', {config: {user_arrow_evals: true, user_arrow_replies: 0, variant: 'chess'}, last_eval: {fen: START}, pawns_text: String, arrow_pov: (w) => w,
             send_to_active_tab: (m) => labels.push(m.items.map(i => i.label).join())}, host);

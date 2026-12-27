@@ -23,7 +23,7 @@ const UA_RETRY_MS = 30000;
 // a neutral "no eval": '?' next to your own arrow read as the chess mistake glyph (HZ_ERR_MARK)
 const UA_FAILED_LABEL = '–';
 const ua_failed = new Map();     // same key -> when it failed
-let ua_retry_timer = null;       // draws again once the failed label's time is over: nothing else would
+const ua_retry_timers = [];      // one per failed arrow: draws again once its label's time is over, nothing else would
 // The offscreen document closes a client that has been silent for 5 minutes, and nobody hears of it: an idle
 // engine is dropped here first, so the next arrow loads it again.
 const UA_IDLE_MS = 60000;
@@ -74,10 +74,7 @@ function ua_dispose() {
 // The label goes up for UA_RETRY_MS, then the arrow is asked about once more; failing again, it stays.
 // `at` is the time of the failure: an arrow refused for an earlier one waits only for the rest of that time.
 function ua_note_failure(key, at = Date.now()) {
-    if (!ua_failed.has(key)) {
-        clearTimeout(ua_retry_timer);
-        ua_retry_timer = setTimeout(refresh_user_arrows, at + UA_RETRY_MS - Date.now());
-    }
+    if (!ua_failed.has(key)) ua_retry_timers.push(setTimeout(refresh_user_arrows, at + UA_RETRY_MS - Date.now()));
     ua_failed.set(key, at);
 }
 
@@ -157,7 +154,7 @@ function redraw_user_arrows() {
 
 // The panel closes: drop the arrow engine and forget the arrows.
 function close_user_arrows() {
-    clearTimeout(ua_retry_timer);
+    ua_retry_timers.splice(0).forEach(t => clearTimeout(t));
     ua_dispose();
     user_arrows = [];
     ua_last_sent = '';
