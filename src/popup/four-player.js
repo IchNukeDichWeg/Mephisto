@@ -3,7 +3,7 @@
 // calls this with its `popup` object (the panel state it reads, live) and takes what it returns.
 self.MephistoParts.fourPlayer = function (popup) {
 
-const {FOURPC_ENGINES, DEFAULT_ENGINE} = MephistoConfig;
+const {FOURPC_ENGINES, FAIRY_ENGINES, TRAPDOOR_ENGINES, DEFAULT_ENGINE} = MephistoConfig;
 const {win_percent} = self.MephistoParts.chess;
 const {IS_CONTENT_SCRIPT, stored_engine, send_to_active_tab, fresh_timing, line_color,
     pawns_text, i18n, request_clear_hint, clear_idle_reason, set_detection_status, update_best_move,
@@ -75,8 +75,10 @@ function sync_fourpc_engine_to_page(onFourPCPage) {
     // Left the 4PC pages: Tetrarch plays nothing else, so switch away whoever chose it.
     fourpc_follow('');   // the next 4PC page is followed again
     if (!is_fourpc_engine()) return;
-    // back to what you had; another tab may have given it back already
-    const back = [prev, stored_engine()].find(e => e && !FOURPC_ENGINES.includes(e)) || DEFAULT_ENGINE;
+    // A standard engine in storage was picked in another tab since, or given back there: it stays. A Fairy or
+    // Trap Door engine there may only stand in on a variant page, so what you had goes before it.
+    const now = stored_engine(), stand_in = [...FAIRY_ENGINES, ...TRAPDOOR_ENGINES].includes(now);
+    const back = (stand_in ? [prev, now] : [now, prev]).find(e => e && !FOURPC_ENGINES.includes(e)) || DEFAULT_ENGINE;
     set_fourpc_prev_engine('');
     fourpc_switch(sel, back);
     console.log(`Engine -> ${back} - restored on leaving 4-player chess`);

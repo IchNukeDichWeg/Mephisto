@@ -2007,7 +2007,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // the 4PC engine follow switches OUTSIDE the caller's stack, once (F6)
     const src_fourpc_prev_engine = declsOf(psrc, ['fourpc_prev_engine', 'set_fourpc_prev_engine', 'fourpc_follow_state', 'fourpc_follow', 'fourpc_switch_pending', 'fourpc_switch', 'sync_fourpc_engine_to_page', 'fourpc_remember_engine']) + '\n';
     const timers = [], c = vm.createContext({console: {log() {}}, Event: class {}, setTimeout: (f) => timers.push(f)});
-    vm.runInContext(`var IS_CONTENT_SCRIPT = true, FOURPC_ENGINES = ['tetrarch-native'], DEFAULT_ENGINE = 'stockfish-19-nnue', config = {engine: 'tetrarch-native'}, fired = 0, popup = {config, get PANEL_ROOT() { return PANEL_ROOT; }}, MephistoConfig = {get: () => null, set() {}};
+    vm.runInContext(`var IS_CONTENT_SCRIPT = true, FOURPC_ENGINES = ['tetrarch-native'], FAIRY_ENGINES = [], TRAPDOOR_ENGINES = [], DEFAULT_ENGINE = 'stockfish-19-nnue', config = {engine: 'tetrarch-native'}, fired = 0, popup = {config, get PANEL_ROOT() { return PANEL_ROOT; }}, MephistoConfig = {get: () => null, set() {}};
         function stored_engine() { return config.engine; }
         function is_fourpc_engine() { return FOURPC_ENGINES.includes(config.engine); }
         var sel = {value: 'tetrarch-native', dispatchEvent() { fired++; config.engine = sel.value; }};
@@ -5015,7 +5015,7 @@ print(json.dumps(r))`;
     const changes = [], kept = {};
     const sel = {value: 'stockfish-19-nnue', dispatchEvent: () => { changes.push(sel.value); c.config.engine = sel.value; }};
     const c = vm.createContext({Event: function () {}, console: {log() {}}, setTimeout: (f) => f(), config: {engine: 'stockfish-19-nnue'},
-        IS_CONTENT_SCRIPT: true, FOURPC_ENGINES: ['tetrarch-native'], DEFAULT_ENGINE: 'stockfish-19-nnue', MephistoConfig: {get: (k) => kept[k] ?? null, set: (k, v) => { kept[k] = v; }}, PANEL_ROOT: {getElementById: () => sel}});
+        IS_CONTENT_SCRIPT: true, FOURPC_ENGINES: ['tetrarch-native'], FAIRY_ENGINES: [], TRAPDOOR_ENGINES: [], DEFAULT_ENGINE: 'stockfish-19-nnue', MephistoConfig: {get: (k) => kept[k] ?? null, set: (k, v) => { kept[k] = v; }}, PANEL_ROOT: {getElementById: () => sel}});
     c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine); c.engine_to_return_to = c.stored_engine = () => c.config.engine;
     vm.runInContext(psrc.slice(a, b) + '\n' + declSrc(psrc, 'fourpc_remember_engine'), c);
     const poll = (on) => { vm.runInContext(`sync_fourpc_engine_to_page(${on})`, c); return c.config.engine; };
@@ -7249,7 +7249,7 @@ print(json.dumps(r))`;
         // one popup page = one fresh module (an engine change reloads it, closing it drops it)
         const page = (inPage) => {
             const c = vm.createContext({Event: function () {}, console: {log() {}}, setTimeout: (f) => f(),
-                IS_CONTENT_SCRIPT: inPage, FOURPC_ENGINES: ['tetrarch-native'], DEFAULT_ENGINE: 'stockfish-18',
+                IS_CONTENT_SCRIPT: inPage, FOURPC_ENGINES: ['tetrarch-native'], FAIRY_ENGINES: ['fairy-native'], TRAPDOOR_ENGINES: ['trapdoor-native'], DEFAULT_ENGINE: 'stockfish-18',
                 MephistoConfig: {get: (k) => (k in store ? store[k] : null), set: (k, v) => { store[k] = String(v); }}});
             c.config = {engine: JSON.parse(store.engine)};
             const sel = {value: c.config.engine, dispatchEvent: () => { store.engine = JSON.stringify(sel.value); c.config.engine = sel.value; c.reloaded = true; }};
@@ -7284,6 +7284,18 @@ print(json.dumps(r))`;
         store.engine = JSON.stringify('tetrarch-native');   // saved, popup reloads, on a 2-player page
         p = page(false);
         ok('POPUP4-3 (3.1.337): Tetrarch picked by hand in the popup goes back to the engine it replaced on a 2-player page', p.poll(false) === 'stockfish-19-nnue', p.c.config.engine);
+        // another tab changes the one stored engine while this tab stands on the 4-player page
+        const back = (yours, meanwhile) => {
+            store.engine = JSON.stringify(yours); delete store.fourpc_prev_engine;
+            const tab = page(true);
+            tab.poll(true);
+            if (meanwhile) store.engine = JSON.stringify(meanwhile);
+            return tab.poll(false);
+        };
+        const got = [back('stockfish-19-nnue'), back('stockfish-19-nnue', 'maia3'), back('stockfish-19-nnue', 'fairy-native'),
+                     back('stockfish-19-nnue', 'trapdoor-native'), back('fairy-native')];
+        ok('leaving 4-player chess keeps a standard engine picked in another tab meanwhile, and takes yours before the stand-in of a variant page',
+           got.join() === 'stockfish-19-nnue,maia3,stockfish-19-nnue,stockfish-19-nnue,fairy-native', got);
     } catch (e) { fails++; console.log('FAIL POPUP4-3 checks threw: ' + (e && e.stack || e)); }
 })();
 // ---- POPUP5-1: Second Opinion is asked again after a same-position reset and after a Human Reply rating change ----
