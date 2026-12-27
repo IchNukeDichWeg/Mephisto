@@ -5,6 +5,8 @@ const $ = (id) => document.getElementById(id);
 const tr = (key, dflt, vars) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.t(key, dflt, vars)
     : String(dflt).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)));
 const nodesText = (n) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.nodes(n) : `${Math.round(n)} nodes`);
+// A decimal in the page's language (41,2 in German)
+const numText = (x, digits) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.num(x, digits) : Number(x).toFixed(digits));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
@@ -50,4 +52,4 @@ function wireLineRows(host, play) {
     });
 }
 
-export {$, tr, esc, nodesText, lineRow, noteRow, setLineRows, wireLineRows};
+export {$, tr, esc, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows};
