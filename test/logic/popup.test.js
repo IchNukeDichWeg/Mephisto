@@ -1695,7 +1695,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
       vm.runInContext(`var site = 'lichess', config, grindSeenFollowUp, puzzleNextClicked, puzzleNextTimer, grindTimer, rematchTimer, REMATCH_PAUSE_MS = [0, 0], REMATCH_VERIFY_MS = 0, REMATCH_REARM_MS = 0;
           var puzzleNextClickedAt = 0, puzzleNextRepressed = 0, PUZZLE_NEXT_REARM_MS = 6000, PUZZLE_NEXT_REPRESSES = 2;
           const puzzleNextLatched = (b) => b === puzzleNextClicked && (Date.now() - puzzleNextClickedAt < PUZZLE_NEXT_REARM_MS || puzzleNextRepressed >= PUZZLE_NEXT_REPRESSES);`
-          + cut('function panelRunning() {', 'function schedulePush() {') + declSrc(csrc, 'grindTick') + '\n' + declSrc(csrc, 'rematchTick') + '\n'
+          + declsOf(csrc, ['panelRunning', 'heldWhileAway', 'maybeAdvancePuzzle']) + '\n' + declSrc(csrc, 'grindTick') + '\n' + declSrc(csrc, 'rematchTick') + '\n'
           + 'function useBackend() { return false; } function grindRearmLater() {} function grindCountGame() {} function grindLimited() { return false; } var grindWasOff = false;\n' + cut('function trustedPress(', 'function grindClick('), c);
       const pressedWith = (atStart, atFire) => {
           c.panel = atStart; c.pressed = []; c.timers = [];

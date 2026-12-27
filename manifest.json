@@ -66,6 +66,7 @@
         "src/scripts/move-list.js",
         "src/scripts/board-readers.js",
         "src/scripts/opponent.js",
+        "src/scripts/puzzle-next.js",
         "src/scripts/content-script.js"
       ]
     },
