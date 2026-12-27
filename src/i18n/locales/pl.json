@@ -1297,7 +1297,7 @@
   "rv.prof_games": "{n} z {of} partii",
   "rv.practice_h": "Moje błędy",
   "rv.keep": "Zachowuj moje przeanalizowane partie",
-  "rv.tip.keep": "Każda twoja partia przeanalizowana tutaj zostaje na tym komputerze razem z twoimi błędami, żebyś mógł je później przećwiczyć. Nic nie jest wysyłane. Tylko zwykłe szachy i tylko partie, w których gra jedna z twoich nazw poniżej. Analizy wykonane klasyfikatorem chess.com nie są zachowywane.",
+  "rv.tip.keep": "Każda twoja partia przeanalizowana tutaj zostaje na tym komputerze razem z twoimi błędami, żebyś mógł je później przećwiczyć. Nic nie jest wysyłane. Tylko zwykłe szachy i tylko partie, w których gra jedna z nazw z pola „Moje nazwy użytkownika”. Analizy wykonane klasyfikatorem chess.com nie są zachowywane.",
   "rv.me": "Moje nazwy użytkownika",
   "rv.tip.me": "Twoje nazwy użytkownika na lichess i chess.com, oddzielone przecinkiem. Mówią, która strona partii była twoja. Wpisywana jest tu pierwsza nazwa, dla której pobierzesz partie.",
   "rv.me_ph": "nazwa1, nazwa2",

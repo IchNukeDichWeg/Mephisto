@@ -1297,7 +1297,7 @@
   "rv.prof_games": "{n} von {of} Partien",
   "rv.practice_h": "Meine Fehler",
   "rv.keep": "Meine analysierten Partien behalten",
-  "rv.tip.keep": "Jede deiner Partien, die du hier analysierst, bleibt mit deinen Fehlern auf diesem Computer gespeichert, damit du sie später üben kannst. Nichts wird verschickt. Nur Standardschach, und nur Partien, in denen einer deiner Namen unten mitspielt. Analysen mit dem Klassifizierer von chess.com werden nicht gespeichert.",
+  "rv.tip.keep": "Jede deiner Partien, die du hier analysierst, bleibt mit deinen Fehlern auf diesem Computer gespeichert, damit du sie später üben kannst. Nichts wird verschickt. Nur Standardschach, und nur Partien, in denen einer der Namen aus „Meine Benutzernamen“ mitspielt. Analysen mit dem Klassifizierer von chess.com werden nicht gespeichert.",
   "rv.me": "Meine Benutzernamen",
   "rv.tip.me": "Deine Benutzernamen auf lichess und chess.com, durch ein Komma getrennt. Daran ist zu erkennen, welche Seite einer Partie deine war. Der erste Name, für den du Partien lädst, wird hier eingetragen.",
   "rv.me_ph": "name1, name2",

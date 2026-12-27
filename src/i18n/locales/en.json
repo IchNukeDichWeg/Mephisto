@@ -1297,7 +1297,7 @@
   "rv.prof_games": "{n} of {of} games",
   "rv.practice_h": "My mistakes",
   "rv.keep": "Keep my reviewed games",
-  "rv.tip.keep": "Every game of yours that you review here is kept on this computer, with your mistakes in it, so that you can practise them later. Nothing is sent anywhere. Standard chess only, and only games where one of your names below is a player. Reviews by chess.com's classifier are not kept.",
+  "rv.tip.keep": "Every game of yours that you review here is kept on this computer, with your mistakes in it, so that you can practise them later. Nothing is sent anywhere. Standard chess only, and only games where one of the names in \"My usernames\" is a player. Reviews by chess.com's classifier are not kept.",
   "rv.me": "My usernames",
   "rv.tip.me": "Your usernames on lichess and chess.com, separated by a comma. They tell which side of a game was yours. The first username you fetch games for is filled in here.",
   "rv.me_ph": "name1, name2",

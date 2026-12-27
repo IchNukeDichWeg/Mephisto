@@ -1297,7 +1297,7 @@
   "rv.prof_games": "{n} de {of} partidas",
   "rv.practice_h": "Os meus erros",
   "rv.keep": "Guardar as minhas partidas analisadas",
-  "rv.tip.keep": "Cada partida tua que analisas aqui fica guardada neste computador, com os teus erros, para os poderes praticar mais tarde. Nada é enviado. Só xadrez padrão, e só partidas em que joga um dos teus nomes abaixo. As análises feitas com o classificador do chess.com não são guardadas.",
+  "rv.tip.keep": "Cada partida tua que analisas aqui fica guardada neste computador, com os teus erros, para os poderes praticar mais tarde. Nada é enviado. Só xadrez padrão, e só partidas em que joga um dos nomes em «Os meus nomes de utilizador». As análises feitas com o classificador do chess.com não são guardadas.",
   "rv.me": "Os meus nomes de utilizador",
   "rv.tip.me": "Os teus nomes de utilizador no lichess e no chess.com, separados por vírgula. Dizem qual dos lados da partida era o teu. O primeiro nome cujas partidas descarregas é preenchido aqui.",
   "rv.me_ph": "nome1, nome2",

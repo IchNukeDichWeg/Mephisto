@@ -3156,6 +3156,17 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     }
 }
 {
+    // the tip said "your names below" after the field had moved above it: it names the field, so that it
+    // stays true wherever the field stands
+    const dir = ROOT + '/src/i18n/locales/';
+    const loc = fs.readdirSync(dir).map(f => [f, JSON.parse(fs.readFileSync(dir + f, 'utf8'))]);
+    const bad = loc.filter(([, d]) => !d['rv.me'] || !d['rv.tip.keep'].includes(d['rv.me'])).map(([f]) => f);
+    ok('the help of "Keep my reviewed games" names the field "My usernames" by its label in all 14 locales', loc.length === 14 && !bad.length, bad);
+    const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    const own = /data-i18n-tip="rv\.tip\.keep"[^>]*data-tooltip="([^"]*)"/.exec(html)[1].replace(/\s+/g, ' ').replace(/&quot;/g, '"');
+    eq('...and the text in the page is the English one', own, Object.fromEntries(loc)['en.json']['rv.tip.keep']);
+}
+{
     // REVIEWHTML-2: the classifier tooltip said OUR engine searches every tier, and the Search budget
     // tooltip called the card tier exact unconditionally. rv_ee_run searches with chess.com's own
     // Stockfish when cached, refuses the four SF16.1 tiers without it, and only falls back to our

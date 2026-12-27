@@ -1297,7 +1297,7 @@
   "rv.prof_games": "{n} partite su {of}",
   "rv.practice_h": "I miei errori",
   "rv.keep": "Conserva le mie partite analizzate",
-  "rv.tip.keep": "Ogni tua partita che analizzi qui resta su questo computer, con i tuoi errori, così puoi esercitarti più tardi. Non viene inviato nulla. Solo scacchi standard, e solo partite in cui gioca uno dei tuoi nomi qui sotto. Le analisi fatte con il classificatore di chess.com non vengono conservate.",
+  "rv.tip.keep": "Ogni tua partita che analizzi qui resta su questo computer, con i tuoi errori, così puoi esercitarti più tardi. Non viene inviato nulla. Solo scacchi standard, e solo partite in cui gioca uno dei nomi in «I miei nomi utente». Le analisi fatte con il classificatore di chess.com non vengono conservate.",
   "rv.me": "I miei nomi utente",
   "rv.tip.me": "I tuoi nomi utente su lichess e chess.com, separati da una virgola. Dicono quale parte di una partita era la tua. Il primo nome di cui scarichi le partite viene scritto qui.",
   "rv.me_ph": "nome1, nome2",

@@ -1297,7 +1297,7 @@
   "rv.prof_games": "{of} oyunun {n} tanesi",
   "rv.practice_h": "Hatalarım",
   "rv.keep": "İncelenen oyunlarımı sakla",
-  "rv.tip.keep": "Burada incelediğiniz her oyununuz, hatalarınızla birlikte bu bilgisayarda saklanır; böylece onları sonra çalışabilirsiniz. Hiçbir yere bir şey gönderilmez. Yalnızca standart satranç ve yalnızca aşağıdaki adlarınızdan birinin oynadığı oyunlar. chess.com sınıflandırıcısıyla yapılan incelemeler saklanmaz.",
+  "rv.tip.keep": "Burada incelediğiniz her oyununuz, hatalarınızla birlikte bu bilgisayarda saklanır; böylece onları sonra çalışabilirsiniz. Hiçbir yere bir şey gönderilmez. Yalnızca standart satranç ve yalnızca “Kullanıcı adlarım” alanındaki adlardan birinin oynadığı oyunlar. chess.com sınıflandırıcısıyla yapılan incelemeler saklanmaz.",
   "rv.me": "Kullanıcı adlarım",
   "rv.tip.me": "lichess ve chess.com kullanıcı adlarınız, virgülle ayrılmış. Bir oyunda hangi tarafın siz olduğunu gösterir. Oyunlarını getirdiğiniz ilk ad buraya yazılır.",
   "rv.me_ph": "ad1, ad2",

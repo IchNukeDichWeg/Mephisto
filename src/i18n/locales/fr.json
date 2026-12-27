@@ -1297,7 +1297,7 @@
   "rv.prof_games": "{n} parties sur {of}",
   "rv.practice_h": "Mes erreurs",
   "rv.keep": "Garder mes parties analysées",
-  "rv.tip.keep": "Chaque partie à toi que tu analyses ici est gardée sur cet ordinateur, avec tes erreurs, pour que tu puisses les travailler plus tard. Rien n'est envoyé. Échecs classiques uniquement, et seulement les parties où joue l'un de tes noms ci-dessous. Les analyses faites avec le classificateur de chess.com ne sont pas gardées.",
+  "rv.tip.keep": "Chaque partie à toi que tu analyses ici est gardée sur cet ordinateur, avec tes erreurs, pour que tu puisses les travailler plus tard. Rien n'est envoyé. Échecs classiques uniquement, et seulement les parties où joue l'un des noms de « Mes noms d'utilisateur ». Les analyses faites avec le classificateur de chess.com ne sont pas gardées.",
   "rv.me": "Mes noms d'utilisateur",
   "rv.tip.me": "Tes noms d'utilisateur sur lichess et chess.com, séparés par une virgule. Ils indiquent quel camp était le tien. Le premier nom dont tu récupères les parties est inscrit ici.",
   "rv.me_ph": "nom1, nom2",

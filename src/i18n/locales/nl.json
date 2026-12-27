@@ -1297,7 +1297,7 @@
   "rv.prof_games": "{n} van {of} partijen",
   "rv.practice_h": "Mijn fouten",
   "rv.keep": "Mijn geanalyseerde partijen bewaren",
-  "rv.tip.keep": "Elke partij van jou die je hier analyseert, blijft met je fouten op deze computer bewaard, zodat je ze later kunt oefenen. Er wordt niets verstuurd. Alleen standaardschaak, en alleen partijen waarin een van je namen hieronder meespeelt. Analyses met de classificatie van chess.com worden niet bewaard.",
+  "rv.tip.keep": "Elke partij van jou die je hier analyseert, blijft met je fouten op deze computer bewaard, zodat je ze later kunt oefenen. Er wordt niets verstuurd. Alleen standaardschaak, en alleen partijen waarin een van de namen uit ‘Mijn gebruikersnamen’ meespeelt. Analyses met de classificatie van chess.com worden niet bewaard.",
   "rv.me": "Mijn gebruikersnamen",
   "rv.tip.me": "Je gebruikersnamen op lichess en chess.com, gescheiden door een komma. Ze vertellen welke kant van een partij de jouwe was. De eerste naam waarvoor je partijen ophaalt, wordt hier ingevuld.",
   "rv.me_ph": "naam1, naam2",
