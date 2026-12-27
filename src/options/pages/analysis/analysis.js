@@ -6,6 +6,7 @@ const {bufferLookup: lookupPolyglot} = self.MephistoPolyglot;
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
 import {$, esc, storedOr, setCfg, saveBlob, inlineText, inlineImage, FILE_BOARD_CSS} from "../../util/page.js";
+import {MAIA2_FIRST_PLY, openingPly} from "../../../offscreen/opening-ply.js";
 import {tr, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows} from "./lines.js";
 import {BAND_COLOURS, drawBands} from "./bands-chart.js";
 import {moveText, MATCH_VARIANTS, MATCH_HASH, MATCH_MAX_MS, matchRefusal, matchOutcome, matchMove, matchScore, matchPgn, matchReasonText} from "./match.js";
@@ -1178,21 +1179,6 @@ async function humanFor(pos) {
 // labels from engines.js, so the headers name the nets as the Human model select above does
 const CMP_NETS = ['maia', 'maia2', 'maia3', 'elite-leela'].map(id => ({id, label: humanLabel(id)}));
 
-// Mirrors MAIA2_FIRST_PLY / openingPly in offscreen/maia2.js, which cannot be imported here without
-// pulling in onnxruntime; the suite pins the two to each other. The board check is there because a
-// set-up FEN's '0 1' counter would otherwise read a middlegame as the opening (see maia2.js).
-const MAIA2_FIRST_PLY = 10;
-function fenPly(fen) {
-    const [placement, stm, , , , full] = String(fen).split(' ');
-    const counted = 2 * (Math.max(1, parseInt(full, 10) || 1) - 1) + (stm === 'b' ? 1 : 0);
-    const rows = String(placement).split('/'), start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'.split('/');
-    if (rows.length !== 8) return counted;
-    const expand = (r) => r.replace(/\d/g, (d) => '.'.repeat(Number(d)));
-    let changed = 0;
-    for (const r of [0, 1, 6, 7]) for (let f = 0; f < 8; f++) if (expand(rows[r])[f] !== expand(start[r])[f]) changed++;
-    return counted >= Math.ceil(changed / 2) ? counted : changed;
-}
-
 // The Maia-1 band closest to a rating (ties go down); a rating that is already a band is itself, and
 // junk (NaN, no distance is smaller) is the lowest band.
 function nearestMaia1Band(rating) {
@@ -1225,9 +1211,9 @@ async function compareNets() {
             // Maia-1 plays its nearest band and Maia-2 the rating it can tell apart, and the header says so
             const netBand = net.id === 'maia' ? nearestMaia1Band(band)
                 : net.id === 'maia2' ? ratingFor('maia2', band) : band;
-            // Maia-2 hands its first plies to Maia-3 (offscreen/maia2.js)
+            // Maia-2 hands its first plies to Maia-3 (offscreen/opening-ply.js)
             const label = netBand !== band ? `${net.label} (${netBand})`
-                : (net.id === 'maia2' && fenPly(pos.fen) < MAIA2_FIRST_PLY) ? tr('an.cmp_maia3_opening', '{net} (Maia 3 in the opening)', {net: net.label}) : net.label;
+                : (net.id === 'maia2' && openingPly(pos.fen) < MAIA2_FIRST_PLY) ? tr('an.cmp_maia3_opening', '{net} (Maia 3 in the opening)', {net: net.label}) : net.label;
             // its own client id per net, or the second init replaces the first (see WasmEngine)
             const h = makeEngine(net.id, {...engineOpts(), multipv: 5, maiaLevel: netBand,
                                           elos: [netBand, netBand]}, `analysis-cmp-${net.id}`);

@@ -20,7 +20,8 @@ const CONTENT_FILES = ['src/scripts/game-end.js', 'src/scripts/four-player-board
 const WORKER_FILES = ['src/scripts/background-script.js', 'src/scripts/ccr-client.js'];
 const REVIEW_FILES = ['src/options/util/page.js', 'src/options/pages/review/review-util.js', 'src/options/pages/review/review-export.js', 'src/options/pages/review/review-strength.js',
     'src/options/pages/review/review.js'];
-const ANALYSIS_FILES = ['util/page.js', ...['lines.js', 'match.js', 'bands-chart.js', 'analysis.js'].map(f => 'pages/analysis/' + f)].map(f => 'src/options/' + f);
+const ANALYSIS_FILES = ['options/util/page.js', 'options/pages/analysis/lines.js', 'offscreen/opening-ply.js',
+    ...['match.js', 'bands-chart.js', 'analysis.js'].map(f => 'options/pages/analysis/' + f)].map(f => 'src/' + f);
 const GENERAL_FILES = ['src/options/util/page.js', ...['hotkey-editor.js', 'updater-ui.js', 'puzzle-db-ui.js', 'tb-download.js', 'general.js'].map(f => 'src/options/pages/settings/general/' + f)];
 // what Chrome puts into every chess page, and what the worker adds there when a panel opens
 const pageScripts = (root = ROOT) => JSON.parse(source('manifest.json', root)).content_scripts[0].js;

@@ -244,9 +244,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 })().catch(e => { fails++; console.log('FAIL lease port checks threw: ' + (e && e.stack || e)); });
 {
     // Maia-2 never trained on the first 10 plies (upstream first_n_moves: 10, counted in plies): those go to Maia-3
-    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8');
-    const m2d = m2.replace(/^export /gm, ''), code = ['MAIA2_FIRST_PLY', 'plyOfFen'].map(n => declSrc(m2d, n)).join('\n');
-    const c = vm.createContext({}); vm.runInContext(code, c);
+    const c = vm.createContext({}); vm.runInContext(offscreenSource('opening-ply.js'), c);
     const ply = (f) => vm.runInContext(`plyOfFen(${JSON.stringify(f)})`, c);
     ok('the ply of a position is read from its FEN: start 0, after 1.e4 1, white at move 6 = 10, black at move 5 = 9',
        ply('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') === 0 && ply('x b - - 0 1') === 1 && ply('x w - - 1 6') === 10 && ply('x b - - 0 5') === 9 && vm.runInContext('MAIA2_FIRST_PLY', c) === 10);
@@ -1412,7 +1410,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 
 // ==== MAIA-2: A MADE-UP '0 1' COUNTER DOES NOT MAKE A MIDDLEGAME AN OPENING ====
 {
-    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').replace(/^export /gm, '');
+    const m2 = offscreenSource('opening-ply.js');
     const c = vm.createContext({});
     vm.runInContext(['MAIA2_FIRST_PLY', 'plyOfFen', 'START_ROWS', 'expandRow', 'changedStartSquares', 'openingPly'].map(n => declSrc(m2, n)).join('\n'), c);
     const op = (f) => vm.runInContext(`openingPly(${JSON.stringify(f)})`, c);

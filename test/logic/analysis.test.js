@@ -255,9 +255,8 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const got = [nb('2600'), nb('2000'), nb('2100'), nb('1500'), nb('600'), nb('x')];
     ok('Compare nets plays Maia-1 at its nearest shipped band: 2600->2200, 2000->1900, 2100->2200, a band stays itself, 600->1100',
        JSON.stringify(got) === JSON.stringify(['2200', '1900', '2200', '1500', '1100', '1100']), got);
-    ok('...the Maia-2 column says when it is Maia-3\'s opening answer, on the same ply limit as offscreen/maia2.js',
-       asrc.match(/const MAIA2_FIRST_PLY = (\d+);/)[1] === fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').match(/export const MAIA2_FIRST_PLY = (\d+);/)[1]
-       && /net\.id === 'maia2' && fenPly\(pos\.fen\) < MAIA2_FIRST_PLY\) \? tr\('an\.cmp_maia3_opening', '\{net\} \(Maia 3 in the opening\)', \{net: net\.label\}\)/.test(asrc));
+    ok('...the Maia-2 column says when it is Maia-3\'s opening answer, by the rule of offscreen/maia2.js',
+       /net\.id === 'maia2' && openingPly\(pos\.fen\) < MAIA2_FIRST_PLY\) \? tr\('an\.cmp_maia3_opening', '\{net\} \(Maia 3 in the opening\)', \{net: net\.label\}\)/.test(asrc));
     ok('...and the column is labelled with the band it actually played (Maia-2 at the rating it can tell apart, ANALYSIS-6)', /const netBand = net\.id === 'maia' \? nearestMaia1Band\(band\)\s*: net\.id === 'maia2' \? ratingFor\('maia2', band\) : band;/.test(asrc) && /maiaLevel: netBand,\s*elos: \[netBand, netBand\]/.test(asrc)); }
 // ---- OPT-5: analyses queued on a left page do not run ----
 {
@@ -1519,7 +1518,7 @@ globalThis.largeBoardTable = () => {
     const c = vm.createContext({els, drawn: [], step: null});
     vm.runInContext(`var positions = [], cursor = 0, pageGen = 0; const $ = (id) => els[id];
         const CMP_NETS = [{id: 'maia3', label: 'Maia-3'}]; const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
-        const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, fenPly = () => 9, engineOpts = () => ({});
+        const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, openingPly = () => 9, engineOpts = () => ({});
         const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => { if (step) step(); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }});
         function renderCmp(pos, cols) { drawn.push(pos.ply); }
         const esc = String;
@@ -2111,7 +2110,7 @@ globalThis.largeBoardTable = () => {
     vm.runInContext(`let pageGen = 0; var positions = [{ply: 0, fen: 'f0', turn: 'w'}], cursor = 0; const $ = (id) => els[id];
         const CMP_NETS = [{id: 'maia', label: 'Maia-1'}, {id: 'maia2', label: 'Maia-2'}, {id: 'maia3', label: 'Maia-3'}, {id: 'elite-leela', label: 'Elite Leela'}];
         const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
-        const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, fenPly = () => 9, engineOpts = () => ({});
+        const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, openingPly = () => 9, engineOpts = () => ({});
         const makeEngine = (id) => { log.push('make:' + id); return {start: async () => { log.push('start:' + id); if (onStart) onStart(id); },
             dispose() { log.push('dispose:' + id); }, analyse: async () => { log.push('analyse:' + id); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }}; };
         function renderCmp() { log.push('render'); }
@@ -2459,7 +2458,6 @@ globalThis.largeBoardTable = () => {
         ${['function polyglotPositions(', 'const tr =', 'function tbLabel(',
            'function nearestMaia1Band(', 'function uciOfMove(', 'function playDrop(', 'const engineFen ='].map(fn).join('\n')}
         ${KEYOF}
-        ${decls(an, 'MAIA2_FIRST_PLY', 'fenPly')}
         ${decls(an, 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'MATCH_HASH', 'MATCH_MAX_MS', 'match', 'matchRefusal', 'matchOutcome', 'matchMove', 'matchScore', 'moveText', 'matchPgn')}`, c);
     const R = (s) => vm.runInContext(s, c);
     const j = (x) => JSON.stringify(x);
@@ -2494,9 +2492,8 @@ globalThis.largeBoardTable = () => {
           tb({category: 'draw'}), tb({category: 'unknown'})])
        === j(['winning, DTZ 101 (50-move drawn)', 'winning (50-move drawn)', 'loss (50-move drawn)', 'winning, or drawn by the 50-move rule',
               'losing, or drawn by the 50-move rule', 'winning, DTZ 3', 'losing', 'draw', '']));
-    ok('G6: analysis: fenPly mirrors maia2 plyOfFen; nearestMaia1Band picks the closest shipped band, ties down, junk to the lowest',
-       R(`fenPly('${START}')`) === 0 && R(`fenPly('x b - - 0 5')`) === 9 && R('MAIA2_FIRST_PLY') === 10
-       && j(['1500', 2050, 2600, 1000, 'x', 1949, 2051].map(b => R(`nearestMaia1Band(${j(b)})`))) === j(['1500', '1900', '2200', '1100', '1100', '1900', '2200']));
+    ok('G6: analysis: nearestMaia1Band picks the closest shipped band, ties down, junk to the lowest',
+       j(['1500', 2050, 2600, 1000, 'x', 1949, 2051].map(b => R(`nearestMaia1Band(${j(b)})`))) === j(['1500', '1900', '2200', '1100', '1100', '1900', '2200']));
     const MATE = R('Core.MATE_CP');
     // ANALYSIS-VIS-3 (3.1.343): mates were "M3" here and "#3" in the engine rows; one notation now.
     // VIS-FORMATS-11: Black's mate is "#-2" and a level score "0.00", as Game Review's scoreText writes them.
@@ -3266,7 +3263,7 @@ globalThis.largeBoardTable = () => {
         let pageGen = 0; var positions = [{ply: 4, fen: 'f4', turn: 'w'}], cursor = 0; const $ = (id) => els[id];
         ${declSrc(aj, 'CMP_NETS')}
         const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 10;
-        const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, fenPly = () => 4, engineOpts = () => ({});
+        const anVariant = () => 'chess', cfg = () => '1500', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, openingPly = () => 4, engineOpts = () => ({});
         const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => ({lines: [{pv: ['e2e4'], prob: 0.5}]})});
         function renderCmp(pos, got) { cols = got; }
         ${decls(aj, 'tr')}
@@ -3289,7 +3286,7 @@ globalThis.largeBoardTable = () => {
     const c = vm.createContext({els, step: null});
     vm.runInContext(`let pageGen = 0, match = null, board = {position() {}}; var positions = [], cursor = 0; const $ = (id) => els[id] || null;
         const CMP_NETS = [{id: 'maia3', label: 'Maia 3'}]; const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
-        const anVariant = () => 'chess', cfg = () => '', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, fenPly = () => 9, engineOpts = () => ({});
+        const anVariant = () => 'chess', cfg = () => '', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, openingPly = () => 9, engineOpts = () => ({});
         const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => { if (step) step(); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }});
         const esc = String, sanOf = (f, u) => u, largeGame = () => false, engineFen = (p) => p.fen, ${COLUMNS}, humanCache = new Map(), humanCacheKey = (f) => f;
         function buildBoard() {} function renderExtras() {} function renderEval() {} function renderEngineLines() {} function renderHumanLines() {}
@@ -3993,20 +3990,6 @@ globalThis.largeBoardTable = () => {
        /opacity:\s*\.45/.test(rule) && /pointer-events:\s*none/.test(rule), rule);
 }
 
-// ==== ANALYSIS: THE MAIA-2 OPENING LABEL USES THE SAME BOARD FLOOR AS offscreen/maia2.js ====
-{
-    const an = analysisSource();
-    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').replace(/^export /gm, '');
-    const c = vm.createContext({});
-    vm.runInContext(declSrc(an, 'fenPly'), c);
-    vm.runInContext(['plyOfFen', 'START_ROWS', 'expandRow', 'changedStartSquares', 'openingPly'].map(n => declSrc(m2, n)).join('\n'), c);
-    const fens = ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'x b - - 0 5', 'x w - - 1 6',
-        'r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R2Q1RK1 w - - 0 1', 'rnbqkbnr/pppppppp/8/8/8/5NP1/PPPPPPBP/RNBQ1RK1 b kq - 0 1',
-        'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 1', '8/8/8/8/8/8/8/K6k w - - 0 1'];
-    const got = fens.map(f => [vm.runInContext(`fenPly(${JSON.stringify(f)})`, c), vm.runInContext(`openingPly(${JSON.stringify(f)})`, c)]);
-    ok('ANALYSIS: fenPly agrees with maia2 openingPly, so a set-up middlegame is not labelled "Maia-3 in the opening"',
-       got.every(([a, b]) => a === b) && got[3][0] >= 10, got);
-}
 // ---- audit 3.1.343 REVIEW1-VIS-14 follow-up: the analysis eval bar writes a mate as its engine lines do ----
 {
     const an = analysisSource();
