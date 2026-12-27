@@ -1550,11 +1550,21 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...and no drop/promotion arrow builds a /res/ path itself any more', !/const piecePath = `\/res\/chesspieces/.test(psrc));
 }
 
+// ---- no text of the panel is under 11 px on screen: the box is drawn at 0.8, so 14 px in the stylesheet ----
+{
+    const [box, frame] = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').split('/* THE FRAME of the in-page panel');
+    const row = Number(/--fs-row:\s*(\d+)px/.exec(fs.readFileSync(ROOT + '/src/theme.css', 'utf8'))?.[1]);
+    const small = (css, least) => [...css.matchAll(/font(?:-size)?:([^;}]*)/g)].map(m => m[1].trim())
+        .filter(v => /--fs-(xs|s|m)\b/.test(v) || parseFloat(/([\d.]+)px/.exec(v)?.[1] ?? 99) < least);
+    ok('panel text: nothing in the box is set under 14 px, nor under 11 in the title bar, which is not scaled',
+        row >= 14 && !!frame && small(box, 14).length === 0 && small(frame, 11).length === 0, [row, small(box, 14), small(frame ?? '', 11)]);
+    ok('...and the toolbar popup is drawn no smaller than that', Number(/zoom:\s*([\d.]+)/.exec(box)?.[1]) >= 0.8, /zoom:[^;]*/.exec(box)?.[0]);
+}
 {
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     ok('set-up row: Flip board / Follow screen share the FEN box line, the message goes under them (no engine line hidden for it)',
        /#setup-fen-row \{\s*display: flex;/.test(css) && /#setup_fen_flip, #snap_follow \{\s*order: 1;/.test(css)
-       && /#setup_fen_msg \{ order: 2; flex-basis: 100%; \}/.test(css) && !/#alt-lines:has\(~ #setup-fen-row/.test(css));
+       && /#setup_fen_msg \{\s*order: 2;\s*flex-basis: 100%;/.test(css) && !/#alt-lines:has\(~ #setup-fen-row/.test(css));
 }
 {
     const psrc = panelSource();
@@ -9779,8 +9789,6 @@ const G1 = (() => {
         const rule = (sel) => { const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(css); return m ? m[1] : ''; };
         const after = rule('#snap_follow::after');
         ok('POPUP2-VIS-11: the reserve is drawn as a zero-height, invisible line', /content:\s*attr\(data-alt\)/.test(after) && /height:\s*0/.test(after) && /visibility:\s*hidden/.test(after), after);
-        const btns = rule('#setup_fen_flip, #snap_follow');
-        ok('POPUP2-VIS-11: the two buttons keep to the panel\'s small text', /font-size:\s*12px/.test(btns), btns);
         ok('POPUP2-VIS-11: the following state is colour only, not a wider bold label', !/font-weight/.test(rule('#snap_follow.following')));
         ok('POPUP2-VIS-11: the FEN box keeps a usable minimum width', /min-width:\s*120px/.test(rule('#setup_fen_input')), rule('#setup_fen_input'));
     } catch (e) { fails++; console.log('FAIL POPUP2-VIS-11 threw: ' + (e && e.stack || e)); }

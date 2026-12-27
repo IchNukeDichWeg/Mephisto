@@ -2,14 +2,9 @@
    zoom - Chrome sizes the popup window to the zoomed content, so it takes up much less screen. The
    in-page panel never gets this class (the content-script scales it separately). */
 html.toolbar-popup {
-    zoom: 0.7;
+    zoom: 0.8;   /* what the in-page panel is drawn at by default: 14px come out as 11 */
 }
-html.toolbar-popup body { max-height: 857px; overflow-y: auto; }   /* a popup window is at most 600px tall */
-/* ...but the zoom took the panel's 11px text (column head, notices, FEN/PGN, notes) to
-   7.7px on screen. Floor it at 13px, 9.1px after the zoom, the size of the panel's body text there. */
-html.toolbar-popup #alt-lines .alt-head,
-html.toolbar-popup #update-notice, html.toolbar-popup #calibrate-notice, html.toolbar-popup #engine-notice,
-html.toolbar-popup #quick-settings .qs-note { font-size: 13px; }
+html.toolbar-popup body { max-height: 750px; overflow-y: auto; }   /* a popup window is at most 600px tall */
 
 body.mephisto-dark {
     background-color: var(--mp-bg);
@@ -39,6 +34,8 @@ body, #mephisto-panel-body { display: flex; }
     flex-direction: column;
     width: 378px;
     min-height: 520px;
+    box-sizing: border-box;
+    padding-bottom: 8px;
 }
 #left-col > * { flex: none; }
 
@@ -64,18 +61,11 @@ body, #mephisto-panel-body { display: flex; }
 
 #board .notation-322f9 {
     font-family: 'Roboto', sans-serif;
-    font-size: 10px;
+    font-size: var(--fs-row);
+    line-height: 1;
 }
-
-#board .numeric-fc462 {
-    top: -11px;
-    left: 2px;
-}
-
-#board .alpha-d2270 {
-    bottom: -11px;
-    right: 2px;
-}
+#board .numeric-fc462 { top: 2px; left: 2px; }
+#board .alpha-d2270 { bottom: 1px; right: 2px; }
 
 /* The text colour is the coordinate label's. Each theme labels a square in the other square's colour,
    except grey, tan and sky: their two squares are so close (1.3-1.7:1) that the labels vanished, so
@@ -216,10 +206,10 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
     overflow: hidden;
     text-align: left;
     white-space: nowrap;
-    font: 13.5px/21px -apple-system, 'Roboto', system-ui, sans-serif;
+    font: var(--fs-row)/21px -apple-system, 'Roboto', system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
 }
-#alt-lines { max-height: 224px; overflow-y: auto; color: var(--mp-dim); }   /* a heading and ten lines */
+#alt-lines { max-height: 231px; overflow-y: auto; color: var(--mp-dim); }   /* a heading and ten lines */
 #book-lines .bk-opening, #book-lines .bk-line {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -234,16 +224,6 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
     display: inline-block;
     min-width: 72px;
 }
-#book-lines .bk-head {
-    font-size: 11px;
-    line-height: 14px;
-    font-weight: 600;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-    color: var(--mp-mute);
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
 
 #alt-lines .alt-line {
     overflow: hidden;
@@ -252,14 +232,14 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
 
 #alt-lines .alt-eval {
     display: inline-block;
-    min-width: 62px;   /* 52px of digits + the 10px chip */
+    min-width: 64px;   /* 54px of digits + the 10px chip */
     font-weight: 600;
     color: var(--mp-text);
     font-variant-numeric: tabular-nums;   /* #alt-lines' font shorthand resets it there */
 }
 /* The line's arrow colour (--line, set inline per row) as a chip, not as the digits' colour: as text the
    five arrow colours read at 2.2:1 to 3.5:1 on white (amber worst) and 2.9:1 to 3.3:1 on the dark panel
-   (blue, purple), all under WCAG's 4.5:1 for 13.5px text. */
+   (blue, purple), all under WCAG's 4.5:1 for text. */
 #alt-lines .alt-eval::before {
     content: '';
     display: inline-block;
@@ -271,14 +251,11 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
     background: var(--line, transparent);
 }
 
-/* the same digits are an EVAL from an engine and a PROBABILITY from a human model: this says which */
-#alt-lines .alt-head {
-    font-size: 11px;
-    line-height: 14px;
-    font-weight: 600;
-    letter-spacing: .04em;
-    text-transform: uppercase;
+/* what the column under it counts: a human model's digits are a PROBABILITY, the book's are win / draw / loss */
+#alt-lines .alt-head, #book-lines .bk-head {
     color: var(--mp-mute);
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* One line that ends in "…" (show_detection puts the whole text in the title): a native Self-test result
@@ -303,8 +280,7 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
     box-sizing: border-box;
     background: var(--mp-raised);
     border-left: 1px solid var(--mp-line);
-    font: 13px 'Roboto', sans-serif;
-    line-height: normal;
+    font: var(--fs-row)/18px 'Roboto', sans-serif;
     text-align: left;
     white-space: normal;
     /* turn switch + pinned controls, tabs, panels: only the panels scroll, so Autoplay never does */
@@ -343,7 +319,7 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 13px;
+    font-size: var(--fs-row);
     line-height: 1;
     background: #f6f4f0;
     color: #16171a;
@@ -399,13 +375,13 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     border-bottom: 1px solid var(--mp-line);
 }
 #quick-settings .qs-tab {
-    flex: 1 1 auto;   /* as wide as its word: "Инструменты" is three times "Игра" */
+    flex: 1 1 auto;   /* as wide as its word: "Herramientas" is twice "Jugar" */
     height: 32px;
     padding: 0 3px;
     border: 0;
     background: none;
     cursor: pointer;
-    font: 13.5px 'Roboto', sans-serif;
+    font: inherit;
     color: var(--mp-mute);
     border-bottom: 2px solid transparent;
     margin-bottom: -1px;
@@ -439,7 +415,7 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     border-radius: 6px;
     background: none;
     color: var(--mp-text);
-    font: var(--fs-row)/18px 'Roboto', sans-serif;
+    font: inherit;
     text-align: left;
     white-space: normal;
     cursor: pointer;
@@ -483,13 +459,13 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     align-items: center;
     gap: 4px;
     width: 100%;
-    min-height: 26px;
-    margin: 2px 0 6px;
+    min-height: 30px;
+    margin: 2px 0 4px;
     padding: 2px 0;
     border: 0;
     background: none;
     cursor: pointer;
-    font: 12.5px 'Roboto', sans-serif;
+    font: inherit;
     color: var(--mp-mute);
     text-align: left;
 }
@@ -505,7 +481,7 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 32px;
+    min-height: 32px;
     margin: 0 -6px;
     padding: 0 6px;
     border-radius: 6px;
@@ -539,7 +515,7 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
 #quick-settings .qs-cb:checked::before { transform: translateX(14px); }
 /* Autoplay is the one switch that moves pieces, so it is the one framed row */
 #quick-settings .qs-pinned .qs-row.qs-toggle {
-    height: 36px;
+    min-height: 36px;
     margin: 0 0 8px;
     padding: 0 9px;
     border: 1px solid var(--mp-ctl);
@@ -553,8 +529,7 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
 
 #quick-settings .qs-label {
     display: block;
-    font-size: 13px;
-    margin-bottom: 1px;
+    margin-bottom: 2px;
     color: var(--mp-text);
 }
 
@@ -567,7 +542,6 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     border: none;
     background: transparent;
     color: var(--mp-text);
-    font-size: 13px;
     line-height: inherit;
     cursor: pointer;
     appearance: none;
@@ -583,17 +557,14 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
 #quick-settings select.qs-inline-select option,
 #quick-settings #qs_bot_game option { background: var(--mp-bg); color: var(--mp-text); }
 
-/* One line at the fixed row height: a name too long for the column ends in "...", it no longer wraps
-   to two lines crammed into the 28px row (ru "Режим подсказки", es/it/nl/tr names did). */
+/* a long name wraps (ru "Режим подсказки"): the row grows with it */
 #quick-settings .qs-toggle .qs-label {
     flex: 1;
     min-width: 0;
     margin-bottom: 0;
     cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 13.5px;
+    overflow-wrap: break-word;
+    hyphens: auto;
 }
 /* the label's hit area spans the row and covers the checkbox, so a click lands once */
 #quick-settings .qs-toggle .qs-label::before { content: ""; position: absolute; inset: 0; }
@@ -641,7 +612,6 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
     color: var(--mp-mute);
 }
 /* The row's own display would otherwise beat the UA's, and an opt-in row would always show. */
@@ -651,10 +621,9 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
 #quick-settings #qs_bot_play,
 #quick-settings #qs_bot_draw {
     flex: 1 1 0;
-    height: 28px;
+    min-height: 28px;
     padding: 0 12px;
-    font-size: 12px;
-    line-height: 1;
+    font: inherit;
     background: #fff;
     color: #000;
     border: 1px solid var(--mp-ctl);
@@ -672,7 +641,7 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
 #quick-settings input.browser-default {
     width: 100%;
     height: 28px;
-    font-size: 13px;
+    font-size: var(--fs-row);
     background: #fff;
     color: #000;
     border: 1px solid var(--mp-ctl);
@@ -698,7 +667,7 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     white-space: nowrap;
     overflow-x: auto;
     overflow-y: hidden;
-    font-size: 12px;
+    font-size: var(--fs-row);
     line-height: 20px;
     margin-top: 4px;
     text-align: left;
@@ -778,15 +747,13 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
 
 /* Set-up-position row, shown while a manual FEN is entered/held. Flip board / Follow screen share
    the FEN box's line (Follow wraps under it when the labels are long), the message goes under all
-   three: stacked, they ran under the button row. */
+   three. */
 #setup-fen-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: 4px;
-    width: 368px;
-    margin: 1px 0 0 5px;
-    padding: 0 4px;
+    gap: 4px;
+    margin: 8px 11px 0 23px;
     text-align: left;
     white-space: nowrap;
 }
@@ -797,8 +764,7 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     min-width: 120px;   /* room for a FEN's start; longer button labels (ru, fr) wrap Follow under it instead */
     width: 100%;
     height: 26px;
-    font: 13px 'Roboto', monospace;
-    line-height: 26px;
+    font: var(--fs-row)/26px 'Roboto', monospace;
     padding: 0 6px;
     box-sizing: border-box;
     color-scheme: inherit;
@@ -830,7 +796,7 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     padding: 0 8px;
     border-radius: 3px;
     color: var(--mp-dim);
-    font-size: 12px;
+    font-size: var(--fs-row);
 }
 /* The button is as wide as the wider of its two labels (data-alt holds the other one), so pressing
    Follow / Stop neither moves the FEN box nor wraps the row in one state only (French did). */
@@ -841,14 +807,13 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     overflow: hidden;
     visibility: hidden;
 }
-#setup_fen_msg { order: 2; flex-basis: 100%; }
-
 #setup_fen_msg {
+    order: 2;
+    flex-basis: 100%;
     display: block;   /* inline, it ran off the nowrap row into the quick settings */
     max-width: 100%;
-    font: 12px 'Roboto', sans-serif;
-    line-height: 15px;   /* 13/18 left the last line touching the bottom button row */
-    opacity: 0.75;
+    font: var(--fs-row)/18px 'Roboto', sans-serif;
+    color: var(--mp-dim);
     white-space: normal;
     overflow-wrap: anywhere;
 }
@@ -898,12 +863,12 @@ body.mephisto-compact #alt-lines {
 #notices { position: relative; }
 #update-notice, #calibrate-notice, #engine-notice {
     display: block;
-    margin: 8px 6px 0;
-    text-align: center;
-    font-size: 11px;
-    line-height: 1.35;
+    margin: 8px 11px 0 23px;
+    text-align: left;
+    font-size: var(--fs-row);
+    line-height: 18px;
     white-space: normal;
-    padding: 4px 28px;   /* room for #notice-close, and the text stays centred */
+    padding: 5px 30px 5px 10px;   /* room for #notice-close */
     border-left: 3px solid var(--mp-on);
     border-radius: 3px;
     background: var(--mp-on-soft);
@@ -916,8 +881,8 @@ body.mephisto-compact #alt-lines {
 /* Dismisses the shown notice, from its bottom-right corner. */
 #notice-close {
     position: absolute;
-    right: 7px;
-    bottom: 1px;
+    right: 13px;
+    bottom: 2px;
     width: 24px;    /* a miss lands on the notice, itself a button that opens a page */
     height: 24px;
     padding: 0;
@@ -978,8 +943,8 @@ body.mephisto-dark #quick-settings #qs_bot_draw:hover { background: #363740; }
     border: 0;
     background: var(--mp-bg);
     color: var(--mp-dim);
-    font-size: 12.5px;
-    line-height: 1.15;
+    font: inherit;
+    line-height: 16px;
     cursor: pointer;
     transition: background .09s, color .09s;
 }
@@ -994,8 +959,6 @@ body.mephisto-dark #quick-settings #qs_bot_draw:hover { background: #363740; }
 #quick-settings .qs-note {
     display: block;
     margin-top: 4px;
-    font-size: 11.5px;
-    line-height: 1.3;
     color: var(--mp-mute);
 }
 
