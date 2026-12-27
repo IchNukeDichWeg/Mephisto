@@ -61,7 +61,7 @@
 .an-movescell { grid-column: 3; grid-row: 1; }
 .an-movescell > *, .an-lg-side > * { flex: 0 0 auto; }
 /* with Setup open, or in a low window, the moves stay in view and the rest scrolls behind them */
-.an-movescell .an-moves { flex: 1 0 clamp(64px, 100vh - 530px, 120px); position: sticky; bottom: 0; z-index: 1; background: var(--mp-bg); box-shadow: 0 -12px var(--mp-bg); }
+.an-movescell .an-moves { flex: 1 0 clamp(64px, 100vh - 548px, 120px); position: sticky; bottom: 0; z-index: 1; background: var(--mp-bg); box-shadow: 0 -12px var(--mp-bg); }
 .an-boardrow > .an-pocket { grid-column: 1 / 3; grid-row: 2; }
 .an-boardrow > .an-nav { grid-column: 1 / 3; grid-row: 2; }
 .an-boardrow > .an-pocket:not(.hidden) + .an-nav { grid-row: 3; }
