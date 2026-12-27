@@ -5203,7 +5203,7 @@ print(json.dumps(r))`;
     const csrc = contentSource();
     // RETIRED_SETTINGS may name it: that list keeps a custom hotkey slot off it (audit 3.1.335 CONFIG-1)
     const strip = (s) => s.replace(/RETIRED_SETTINGS: \[[^\]]*\]/, '').replace(/clock_pace_timing|CLOCK_PACE_\w+|__clock_pace_retired/g, '');
-    const csLive = cs.slice(0, cs.indexOf('function retireClockPace()'));
+    const csLive = cs.slice(0, cs.indexOf("['__clock_pace_retired'"));
     ok('SIMP-PACE2: no clock_pace switch is read, registered, toggled or bound anywhere; the panel row is gone',
        !/clock_pace|qs_clockpace|pace_to_clock/.test(strip(psrc).replace(/It was the Pace to Clock switch \(`clock_pace`, off by default\);/, '') + ph + gh + gj + csrc + strip(csLive)));
     const boot = async (stored) => {

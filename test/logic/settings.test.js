@@ -516,7 +516,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const profile = (disk) => {
         const heard = [];
         const page = ({badReads = 0, badWrites = false, mirror = {}, protocol = 'chrome-extension:'} = {}) => {
-            const st = {badReads, badWrites, reads: 0, written: [], told: []}, ls = new Map(Object.entries(mirror));
+            const st = {badReads, badWrites, reads: 0, sets: 0, written: [], told: []}, ls = new Map(Object.entries(mirror));
             const later = (f) => new Promise((res, rej) => setImmediate(() => { try { res(f()); } catch (e) { rej(e); } }));
             const change = (o, gone) => { if (st.badWrites && !(st.badWrites === 'set' && gone.length)) throw new Error('No space left'); const ch = {};
                 for (const k in o) { ch[k] = {oldValue: disk[k], newValue: o[k]}; disk[k] = o[k]; }
@@ -527,7 +527,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
                     get length() { return ls.size; }, key: i => [...ls.keys()][i]},
                 chrome: {storage: {onChanged: {addListener: f => heard.push(f)}, local: {
                     get: () => { st.reads++; return later(() => { if (st.badReads > 0) { st.badReads--; throw new Error('IO error'); } return {...disk}; }); },
-                    set: (o) => { st.written.push(...Object.keys(o)); return later(() => change(o, [])); },
+                    set: (o) => { st.sets++; st.written.push(...Object.keys(o)); return later(() => change(o, [])); },
                     remove: (k) => { st.written.push('-' + k); return later(() => change({}, [k])); }}}}};
             c.self = c; vm.createContext(c); vm.runInContext(csrc, c);
             c.MephistoConfig.onUnsaved = (code) => st.told.push(code);
@@ -555,6 +555,16 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         await a.C.init(); await idle();
         ok('GAP-21: no one-time migration is spent on a failed read; each runs on the read that works', early.length === 0
            && P.disk.engine === '"maia3"' && P.disk.maia3_elo === '1300' && P.disk.__maia_merged === '1', [early, P.disk]);
+        // an old profile with one corrupt value: every migration in one write, the later ones on what the earlier ones made
+        P = profile({__cfg_migrated: '1', engine: '{bad', maia_level: '"1300"', hotkeys: '{"clock_pace":"k","panic":"q"}', pv_keys: 'true', hotkey_custom: '[{"setting":"pv_keys"},{"setting":"contempt"}]', contempt: 'true', dark_mode: 'true',
+            fourpc_follow: '{"prev":"maia3"}'}); a = P.page({protocol: 'https:'});
+        await a.C.ready; const at_once = a.C.get('playstyle'); await idle();
+        const {hotkeys: keys, hotkey_custom: slots, ...rest} = P.disk, sorted = (o) => Object.fromEntries(Object.entries(o).sort());
+        eq('MIGRATE: all of them make one write, and one that meets corrupt storage writes nothing and stays open', [a.st.sets, at_once, JSON.parse(keys), JSON.parse(slots), sorted(rest)],
+           [1, '"fighter"', {panic: 'q', pv_back: 'ArrowLeft', pv_forward: 'ArrowRight'}, [{setting: ''}, {setting: ''}], sorted({...Object.fromEntries(Object.entries(DONE).filter(([k]) => k !== '__maia_merged')), engine: '{bad', maia_level: '"1300"', pv_keys: 'true',
+               playstyle: '"fighter"', theme: '"dark"', fourpc_prev_engine: '"maia3"', fourpc_follow: 'switched'})]);
+        const again = P.page({protocol: 'https:'}); await again.C.ready; await idle();
+        eq('MIGRATE: the next load has nothing to write', [again.st.sets, again.st.written], [0, []]);
         // (c) what a page writes from values it could not read is refused, a whole map (the hotkeys) included
         P = profile({...REAL}); a = P.page({badReads: 1, mirror: STALE});
         await a.C.ready;

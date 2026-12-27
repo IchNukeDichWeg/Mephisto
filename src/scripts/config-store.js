@@ -22,21 +22,17 @@
     function lsSet(key, val) { if (!EXT_PAGE) return; try { localStorage.setItem(key, val); } catch { /* */ } }
     function lsRemove(key) { if (!EXT_PAGE) return; try { localStorage.removeItem(key); } catch { /* */ } }
 
-    // ---- the one-time migrations, oldest first ----
-    // Each runs once per install: it checks its own flag and writes it with its values. None runs on an
-    // unreadable storage, so a failed read is not taken for an empty install.
-
     // A stored value, or `d` when it is unset or corrupt.
     const cached = (k, d) => { try { return JSON.parse(CACHE[k] ?? JSON.stringify(d)); } catch { return d; } };
     const savedHotkeys = () => {   // a plain object, {} otherwise
         const h = cached('hotkeys', {});
         return h && typeof h === 'object' && !Array.isArray(h) ? h : {};
     };
-    // hotkey_custom with every slot on `setting` unassigned, or null when no slot is on it.
-    const unassignCustom = (setting) => {
+    // every custom toggle on `setting` unassigned, when there is one
+    const unassignCustom = (write, setting) => {
         const custom = cached('hotkey_custom', null);
-        if (!Array.isArray(custom) || !custom.some(c => c && c.setting === setting)) return null;
-        return JSON.stringify(custom.map(c => (c && c.setting === setting) ? {setting: ''} : c));
+        if (!Array.isArray(custom) || !custom.some(c => c && c.setting === setting)) return;
+        write.hotkey_custom = JSON.stringify(custom.map(c => (c && c.setting === setting) ? {setting: ''} : c));
     };
     // One storage write; false when it did not go through. A full disk REJECTS, which a try/catch around the
     // call never saw: the page showed the new value and the old one was back after a restart. An orphaned
@@ -55,52 +51,34 @@
     // as it opens), and those would replace the real settings with defaults.
     const refuse = () => { api.init(); return Promise.resolve(unsaved('MPH-S05')); };
 
-    // A migration's values and its flag in ONE storage write: another context loading at the
-    // same moment sees all or nothing (a fold seen without its flag would fold twice).
-    // The keys it retires go only once that write is in: on a full disk a removal still works, and the old
-    // value was lost with no new one. Kept, the next load migrates it.
-    const commit = (write, retired = []) => {
-        Object.assign(CACHE, write);
-        store('set', write).then((ok) => { if (ok) for (const k of retired) if (k in CACHE) api.remove(k); });
-        for (const [k, v] of Object.entries(write)) lsSet(k, v);
-    };
-
-    // ONE MAIA ENTRY, ONE RATING: Maia-1 moves to Maia-3 at its band; Maia-2 keeps its own rating.
-    // Corrupt storage (a throw): the panel's defaults decide.
-    function mergeMaiaEntries() {
-        if (!CACHE.__maia_merged) {
+    // THE MIGRATIONS, oldest first: [its flag, what it does]. Each runs once per install, the ones without a flag on
+    // every load. It fills `write` with the new values (JSON strings), may return the keys it retires, and sees what
+    // the ones before it wrote. All of them make ONE storage write with their flags (see migrate): another context
+    // loading at the same moment sees all or nothing, and a fold seen without its flag would fold twice.
+    // One that throws met corrupt storage: it writes nothing, its flag included, and the default decides.
+    const MIGRATIONS = [
+        // ONE MAIA ENTRY, ONE RATING: Maia-1 moves to Maia-3 at its band; Maia-2 keeps its own rating.
+        ['__maia_merged', (write) => {
             const saved = JSON.parse(CACHE['engine'] ?? 'null');
             if (saved === 'maia') {
-                const band = parseInt(JSON.parse(CACHE['maia_level'] ?? '"1500"')) || 1500;
-                api.set('maia3_elo', JSON.stringify(band));
-                api.set('engine', JSON.stringify('maia3'));
+                write.maia3_elo = JSON.stringify(parseInt(JSON.parse(CACHE['maia_level'] ?? '"1500"')) || 1500);
+                write.engine = JSON.stringify('maia3');
             } else if (saved === 'maia2') {
-                const ownElo = parseInt(JSON.parse(CACHE['maia2_self_elo'] ?? '1500')) || 1500;
-                api.set('maia3_elo', JSON.stringify(ownElo));
+                write.maia3_elo = JSON.stringify(parseInt(JSON.parse(CACHE['maia2_self_elo'] ?? '1500')) || 1500);
             }
-            api.set('__maia_merged', '1');
-        }
-    }
+        }],
 
-    // ERR LIKE YOUR RATING BECAME THE DEFAULT: whoever had tuned the move-mix shares keeps them
-    // (it is set off), never over a choice already made.
-    // Corrupt storage (a throw): the default decides.
-    function matchByDefault() {
-        if (!CACHE.__match_default) {
+        // ERR LIKE YOUR RATING BECAME THE DEFAULT: whoever had tuned the move-mix shares keeps them
+        // (it is set off), never over a choice already made.
+        ['__match_default', (write) => {
             const MIX = ['humanize_top', 'humanize_second', 'humanize_third', 'humanize_fourth',
                 'humanize_inaccuracy', 'humanize_mistake', 'humanize_blunder'];
-            if (CACHE['humanize_match'] === undefined && MIX.some(k => CACHE[k] !== undefined)) {
-                api.set('humanize_match', JSON.stringify(false));
-            }
-            api.set('__match_default', '1');
-        }
-    }
+            if (CACHE['humanize_match'] === undefined && MIX.some(k => CACHE[k] !== undefined)) write.humanize_match = 'false';
+        }],
 
-    // WALK WITH ARROW KEYS BECAME TWO HOTKEYS: on keeps the arrow keys (or a rebinding), off
-    // clears both saved ones (they would start firing). A custom toggle on it is unassigned.
-    // Corrupt storage (a throw): the defaults decide: both unbound.
-    function pvKeysToHotkeys() {
-        if (!CACHE.__pv_keys_hotkeys) {
+        // WALK WITH ARROW KEYS BECAME TWO HOTKEYS: on keeps the arrow keys (or a rebinding), off
+        // clears both saved ones (they would start firing). A custom toggle on it is unassigned.
+        ['__pv_keys_hotkeys', (write) => {
             const on = JSON.parse(CACHE['pv_keys'] ?? 'false') === true;
             const saved = savedHotkeys();
             const before = JSON.stringify(saved);
@@ -108,54 +86,40 @@
                 if (on && !Object.hasOwn(saved, a)) saved[a] = k;
                 else if (!on && Object.hasOwn(saved, a)) saved[a] = '';
             }
-            if (JSON.stringify(saved) !== before) api.set('hotkeys', JSON.stringify(saved));
-            const custom = unassignCustom('pv_keys');
-            if (custom) api.set('hotkey_custom', custom);
-            api.set('__pv_keys_hotkeys', '1');
-        }
-    }
+            if (JSON.stringify(saved) !== before) write.hotkeys = JSON.stringify(saved);
+            unassignCustom(write, 'pv_keys');
+        }],
 
-    // PACE TO CLOCK IS ALWAYS ON: its saved binding (holding 'k') and a custom toggle on it go.
-    // Corrupt storage (a throw): nothing to drop.
-    function retireClockPace() {
-        if (!CACHE.__clock_pace_retired) {
+        // PACE TO CLOCK IS ALWAYS ON: its saved binding (holding 'k') and a custom toggle on it go.
+        ['__clock_pace_retired', (write) => {
             const saved = savedHotkeys();
             if (Object.hasOwn(saved, 'clock_pace')) {
                 delete saved.clock_pace;
-                api.set('hotkeys', JSON.stringify(saved));
+                write.hotkeys = JSON.stringify(saved);
             }
-            const custom = unassignCustom('clock_pace');
-            if (custom) api.set('hotkey_custom', custom);
-            api.set('__clock_pace_retired', '1');
-        }
-    }
+            unassignCustom(write, 'clock_pace');
+        }],
 
-    // THE VARIANCES ARE FOLDED INTO THEIR TIMES (owner call): a move draws a time plus up to that
-    // time again, so base + variance/2 = 1.5 * new keeps the average. Absent keys are their
-    // defaults (think 0 +0, move 400 +400).
-    // Corrupt storage (a throw): the times stay as stored.
-    function foldVariances() {
-        if (!CACHE.__variance_folded) {
+        // THE VARIANCES ARE FOLDED INTO THEIR TIMES (owner call): a move draws a time plus up to that
+        // time again, so base + variance/2 = 1.5 * new keeps the average. Absent keys are their
+        // defaults (think 0 +0, move 400 +400).
+        ['__variance_folded', (write) => {
             const num = (k, d) => {
                 const v = Number(cached(k, null) ?? d);
                 return Number.isFinite(v) && v >= 0 ? v : d;
             };
-            const write = {__variance_folded: '1'};
             for (const [base, vari, d0, d1] of [['think_time', 'think_variance', 0, 0], ['move_time', 'move_variance', 400, 400]]) {
                 if (!(base in CACHE) && !(vari in CACHE)) continue;
                 write[base] = JSON.stringify(Math.round((num(base, d0) + num(vari, d1) / 2) / 1.5));
             }
-            commit(write, ['think_variance', 'move_variance']);
-        }
-    }
+            return ['think_variance', 'move_variance'];
+        }],
 
-    // ARROW PALETTE: stored arrow_color_* keys equal to a colour-blind table (current, or the
-    // older 15- and 14-key ones) are that palette, other stored colours are Custom.
-    // __arrow_palette2 re-checks installs the first version filed as Custom.
-    // Corrupt storage (a throw): the default palette.
-    function detectArrowPalette() {
-        if (!CACHE.__arrow_palette2) {
-            const write = {__arrow_palette: '1', __arrow_palette2: '1'};
+        // ARROW PALETTE: stored arrow_color_* keys equal to a colour-blind table (current, or the
+        // older 15- and 14-key ones) are that palette, other stored colours are Custom.
+        // __arrow_palette2 re-checks installs the first version (__arrow_palette) filed as Custom.
+        ['__arrow_palette2', (write) => {
+            write.__arrow_palette = '1';
             const CB = api.ARROW_COLORBLIND, keys = Object.keys(CB);
             const OLD15 = {...CB, arrow_color_forced_theirs: '#8c8c8c', arrow_color_tb: '#e69f00', arrow_color_refute: '#d55e00'};
             const OLD14 = {...OLD15, arrow_color_human_error: ''};
@@ -167,63 +131,63 @@
             } else if (CACHE.__arrow_palette && cached('arrow_palette', null) === 'custom' && [OLD15, OLD14].some(is)) {
                 write.arrow_palette = JSON.stringify('colorblind');
             }
-            commit(write);
-        }
-    }
+        }],
 
-    // PLAY FOR THE WIN IS THE FIGHTER PLAYSTYLE (owner call): on with Balanced (or none) becomes
-    // Fighter; another named style wins. Both keys go, and a custom toggle on it is unassigned.
-    // Corrupt storage (a throw): the style stays as stored.
-    function contemptToFighter() {
-        if (!CACHE.__contempt_fighter) {
-            const write = {__contempt_fighter: '1'};
+        // PLAY FOR THE WIN IS THE FIGHTER PLAYSTYLE (owner call): on with Balanced (or none) becomes
+        // Fighter; another named style wins. Both keys go, and a custom toggle on it is unassigned.
+        ['__contempt_fighter', (write) => {
             const style = cached('playstyle', 'balanced');
             if (cached('contempt', false) === true && (!style || style === 'balanced')) write.playstyle = JSON.stringify('fighter');
-            const custom = unassignCustom('contempt');
-            if (custom) write.hotkey_custom = custom;
-            commit(write, ['contempt', 'contempt_cp']);
-        }
-    }
+            unassignCustom(write, 'contempt');
+            return ['contempt', 'contempt_cp'];
+        }],
 
-    // DARK MODE IS THE THEME SELECT (owner call): dark_mode true is Dark, else Light (what that
-    // install showed). A fresh install's System comes from onInstalled. A custom toggle goes.
-    // Corrupt storage (a throw): System until the next load.
-    function darkModeToTheme() {
-        if (!CACHE.__theme) {
-            const write = {__theme: '1'};
-            if (!('theme' in CACHE)) {
-                write.theme = JSON.stringify(cached('dark_mode', false) === true ? 'dark' : 'light');
-            }
-            const custom = unassignCustom('dark_mode');
-            if (custom) write.hotkey_custom = custom;
-            commit(write, ['dark_mode']);
-        }
-    }
+        // DARK MODE IS THE THEME SELECT (owner call): dark_mode true is Dark, else Light (what that
+        // install showed). A fresh install's System comes from onInstalled. A custom toggle goes.
+        ['__theme', (write) => {
+            if (!('theme' in CACHE)) write.theme = JSON.stringify(cached('dark_mode', false) === true ? 'dark' : 'light');
+            unassignCustom(write, 'dark_mode');
+            return ['dark_mode'];
+        }],
 
-    // TRICKY JOINED THE BADGES: a "Show which" list saved before it existed gets it once. Every
-    // class turned off stays off; a list saved later says on purpose whether Tricky is in it, and
-    // an empty one (every badge off) asked for none.
-    // Corrupt storage (a throw): the readers' default: every class.
-    function addTrickyBadge() {
-        if (!CACHE.__tricky_badge) {
-            const write = {__tricky_badge: '1'};
+        // TRICKY JOINED THE BADGES: a "Show which" list saved before it existed gets it once. Every
+        // class turned off stays off; a list saved later says on purpose whether Tricky is in it, and
+        // an empty one (every badge off) asked for none.
+        ['__tricky_badge', (write) => {
             const which = cached('live_classify_which', null);
             if (Array.isArray(which) && which.length && !which.includes('tricky')) write.live_classify_which = JSON.stringify([...which, 'tricky']);
-            commit(write);
+        }],
+
+        // THE ENGINE TO GO BACK TO AFTER 4-PLAYER CHESS HAS ITS OWN KEY: the toolbar popup kept it inside
+        // fourpc_follow, as {prev, off}. That form is its own flag, so an older backup is read too.
+        [null, (write) => {
+            if (!CACHE.fourpc_follow?.startsWith('{')) return;
+            const {prev, off} = JSON.parse(CACHE.fourpc_follow);
+            write.fourpc_prev_engine = JSON.stringify(prev || '');
+            write.fourpc_follow = off ? 'off' : prev ? 'switched' : '';
+        }],
+
+        // an engine that no longer ships: an imported backup can bring one back
+        [null, (write) => {
+            const successor = api.RETIRED_ENGINES[cached('engine', null)];
+            if (successor) write.engine = JSON.stringify(successor);
+        }],
+    ];
+    function migrate() {
+        const all = {}, retired = [];
+        for (const [flag, step] of MIGRATIONS) {
+            if (flag && CACHE[flag]) continue;
+            const write = flag ? {[flag]: '1'} : {};
+            try { retired.push(...step(write) || []); } catch { continue; }
+            Object.assign(CACHE, write);
+            Object.assign(all, write);
         }
+        if (!Object.keys(all).length) return;
+        for (const k in all) lsSet(k, all[k]);
+        // The retired keys go only once that write is in: on a full disk a removal still works, and the old
+        // value was lost with no new one. Kept, the next load migrates it.
+        store('set', all).then((ok) => { if (ok) for (const k of retired) if (k in CACHE) api.remove(k); });
     }
-
-    // THE ENGINE TO GO BACK TO AFTER 4-PLAYER CHESS HAS ITS OWN KEY: the toolbar popup kept it inside
-    // fourpc_follow, as {prev, off}. That form is its own flag, so an older backup is read too.
-    // Corrupt storage (a throw): nothing is remembered.
-    function splitFourpcFollow() {
-        if (!CACHE.fourpc_follow?.startsWith('{')) return;
-        const {prev, off} = JSON.parse(CACHE.fourpc_follow);
-        commit({fourpc_prev_engine: JSON.stringify(prev || ''), fourpc_follow: off ? 'off' : prev ? 'switched' : ''});
-    }
-
-    const MIGRATIONS = [mergeMaiaEntries, matchByDefault, pvKeysToHotkeys, retireClockPace, foldVariances,
-        detectArrowPalette, contemptToFighter, darkModeToTheme, addTrickyBadge, splitFourpcFollow];
 
     // THE ENGINES OF THE PANEL, a row each:
     //   on       where it runs: 'browser', 'native' (a host on this machine, the id is its port; see NATIVE_HOSTS),
@@ -433,8 +397,7 @@
             const in_browser = (ENGINES[engine]?.on ?? 'browser') === 'browser';
             return {memory: in_browser ? 256 : 512, analysis_limit: in_browser && limit_mode === 'time' ? 30 : NO_LIMIT};
         },
-        // Engines that no longer ship -> their successor. A stored one is rewritten on every load, not once:
-        // an imported backup can bring one back.
+        // engines that no longer ship -> their successor
         RETIRED_ENGINES: {'stockfish-dev-nnue': 'stockfish-19-nnue',
                           'stockfish-18-small-nnue': 'stockfish-19-small-nnue'},
 
@@ -663,11 +626,7 @@
             for (const k in CACHE) if (CACHE[k] === undefined) delete CACHE[k];
             loaded = true;   // only once CACHE holds what was read: the migration above awaits
             unread = false;
-            for (const migrate of MIGRATIONS) {
-                try { migrate(); } catch { /* corrupt storage: each migration's comment says what decides then */ }
-            }
-            const successor = api.RETIRED_ENGINES[cached('engine', null)];
-            if (successor) api.set('engine', JSON.stringify(successor));
+            migrate();
             recover();
             return true;
         },
