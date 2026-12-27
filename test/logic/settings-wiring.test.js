@@ -83,13 +83,13 @@ function boot(stored = {}) {
         return moved;
     };
     eq('SETTINGS-WIRE: a changed setting shows its rows and moves its combined select and readout', await moves({}), {
-        arrow_labels: 'arrow_label_view: both, +arrow_eval_side_row', user_arrow_evals: '+arrow_eval_side_row, +user_arrow_replies_row',
+        engine: 'memory_range set-val: 512', arrow_labels: 'arrow_label_view: both, +arrow_eval_side_row', user_arrow_evals: '+arrow_eval_side_row, +user_arrow_replies_row',
         user_arrow_replies: 'user_arrow_replies_input set-unit: ', arrow_rank: 'arrow_label_view: none', forced_lines: 'forced_lines_input set-unit: ',
         pv_walk: 'pv_walk_view: 5, pv_walk_checkbox set-unit: ', live_classify: 'class_where_view: panel, +live_classify_which_row',
         material_balance: 'panel_detail_view: standard', square_heatmap: 'panel_detail_view: custom', class_on_board: 'class_where_view: board, +live_classify_which_row',
         search_mode: '-compute_time_step, +compute_depth_step', analysis_limit: 'analysis_limit_range set-val: 60s', multiple_lines: 'multiple_lines_range set-val: 2',
         threads: 'threads_range set-val: 5',
-        memory: 'set_limits_warn: This machine reports 1 GB of memory - a 544 MB hash will push it into swapping., memory_range set-val: 544',
+        memory: 'memory_range set-val: 288',
         computer_evaluation: 'panel_detail_view: custom', threat_analysis: 'threat_view: arrow',
         safety_net: 'safety_net_view: quiet, +threat_human_elo_row, +safety_net_drop_row', bot_tricks: '+bot_trick_game_row, +bot_trick_delay_row, +bot_trick_pgn_row',
         threat_human: '+threat_human_elo_row', simon_says_mode: 'moves_view: hand_brain', autoplay: 'moves_view: autoplay, +premove_row',
@@ -101,7 +101,7 @@ function boot(stored = {}) {
         clock_mode: 'clock_pacing_view: budget', mirror_mode: 'clock_pacing_view: mirror, +mirror_ratio_row', manual_mode: 'moves_view: manual',
         puzzle_mode: '+puzzle_auto_next_row', puzzle_capture: 'puzzle_source_view: page'});
     eq('SETTINGS-WIRE: ...and so do those that count only beside another setting, and the limits a small machine has', await moves({safety_net: 'true', threat_analysis: 'true', puzzle_capture: 'true',
-        pv_walk: 'true', auto_resign: 'true', time_trouble: 'true', analysis_limit: '"20"', threads: '"8"'},
+        pv_walk: 'true', auto_resign: 'true', time_trouble: 'true', analysis_limit: '"20"', threads: '"8"', memory: '"512"'},
         ['safety_net_mode', 'threat_human', 'puzzle_capture_cdp', 'pv_walk_limit', 'auto_resign_cp', 'time_trouble_at', 'analysis_limit_mode', 'threads', 'memory']), {
         safety_net_mode: 'safety_net_view: live', threat_human: 'threat_view: human', puzzle_capture_cdp: 'puzzle_source_view: cdp', pv_walk_limit: 'pv_walk_view: 6',
         auto_resign_cp: 'auto_resign_view: 1000', time_trouble_at: 'time_trouble_view: 35', analysis_limit_mode: 'analysis_limit_range set-val: Depth 20',
@@ -182,6 +182,18 @@ function boot(stored = {}) {
     const T = boot({threads: '"3"', memory: '"256"'});
     await T.c.__page.onInit();
     eq('SETTINGS-WIRE: the Threads and Memory readouts show the stored values', [readout(T.P, 'threads_range').innerText, readout(T.P, 'memory_range').innerText], ['3', '256']);
+    // Memory with nothing stored is what the engine gets: 256 MB in the browser, 512 for a host or a server
+    const mem = async (stored, engine) => {
+        const B = boot(stored); await B.c.__page.onInit();
+        if (engine) { const e = B.P.byId.engine_select; e.value = engine; e.fire('change'); }
+        return [B.P.byId.memory_range.value, readout(B.P, 'memory_range').innerText, B.store.memory ?? 'unset'].join();
+    };
+    eq('SETTINGS-WIRE: an unset Memory shows what the engine gets and is not stored by a look or a change of engine; a stored one stays',
+        [await mem({}), await mem({engine: '"remote"'}), await mem({}, 'remote'), await mem({engine: '"remote"'}, 'stockfish-19-nnue'), await mem({memory: '"512"'}), await mem({memory: '"96"'}, 'remote')],
+        ['256,256,unset', '512,512,unset', '512,512,unset', '256,256,unset', '512,512,"512"', '96,96,"96"']);
+    const RD = boot({memory: '"1024"', engine: '"remote"'}); await RD.c.__page.onInit();
+    const row = [...RD.c.__page.changedRows('.set-row')].find(([el]) => el.contains(RD.P.byId.memory_range)); row[1][0]();
+    eq('SETTINGS-WIRE: ...and its Reset stores nothing: another engine then shows its own', [RD.P.byId.memory_range.value, RD.store.memory ?? 'unset'].map(String), ['512', 'unset']);
     const playRow = (P) => P.byId.playstyle_select.closest('.set-row').classes.has('hidden');
     eq('SETTINGS-WIRE: Playstyle shows for Stockfish and hides for stockfish.online', [playRow(B.P), playRow(E.P)], [false, true]);
 })().catch(e => { fails++; console.log('FAIL SETTINGS-WIRE threw: ' + (e && e.stack || e)); });

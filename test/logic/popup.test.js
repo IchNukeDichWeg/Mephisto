@@ -9761,9 +9761,9 @@ const G1 = (() => {
            cfg.pieces === 'wikipedia.svg' && typeof cfg.pieces.split === 'function', cfg.pieces);
         ok('POPUP1-RARE-6: ...and so does every other wrong-typed key',
            cfg.board === 'brown' && cfg.language === 'en' && cfg.multiple_lines === 1 && cfg.variant === 'chess', cfg);
-        cfg = read({pieces: '"neo.png"', language: '"de"', multiple_lines: '3', memory: '"1024"', bot_trick_pgn: '""'});
+        cfg = read({pieces: '"neo.png"', language: '"de"', multiple_lines: '"3"', bot_trick_pgn: '""'});
         ok('POPUP1-RARE-6: ...a right-typed value is kept, and a numeric string counts as its number',
-           cfg.pieces === 'neo.png' && cfg.language === 'de' && cfg.multiple_lines === 3 && cfg.memory === 1024 && cfg.bot_trick_pgn === '', cfg);
+           cfg.pieces === 'neo.png' && cfg.language === 'de' && cfg.multiple_lines === 3 && cfg.bot_trick_pgn === '', cfg);
         ok('POPUP1-RARE-6: ...a non-string stored engine falls back to the default engine',
            /if \(typeof storedEngine !== 'string' \|\| REMOVED_ENGINES\.includes\(storedEngine\)\) storedEngine = null;/.test(ip)
            && /config = read_config\(\);/.test(declSrc(psrc, 'initPanel')));
@@ -13059,7 +13059,7 @@ const G1 = (() => {
         vm.runInContext(`const i18n = (k, d, v) => MephistoI18n.t(k, d, v);\n${declSrc(s, 'paint_memory_label')}`, c);
         c.paint_memory_label();
         ok('SHOT-PANEL-17: the Memory label carries the unit in the UI language (ru)', label.textContent === '512 МБ', label.textContent);
-        ok('...no bare "MB" is left in the markup outside the value span', !/<\/span>\s*MB\)/.test(html) && /id="qs_memory_val">512 MB</.test(html));
+        ok('...no bare "MB" is left in the markup outside the value span', !/<\/span>\s*MB\)/.test(html) && /id="qs_memory_val">256 MB</.test(html));
         const init = declSrc(s, 'wire_memory_label');
         ok('...the drag repaints it through the same function', /memSlider\.addEventListener\('input', paint_memory_label\)/.test(init));
         ok('...and so does a language change', /paint_memory_label\(\)/.test(declSrc(s, 'apply_language')));

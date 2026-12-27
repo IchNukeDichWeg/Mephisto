@@ -487,7 +487,7 @@ class GeneralSettings extends SettingsPage {
         follow([search_mode_select], sync_budget_rows);
         const multipv_range = this.registerFormElement('multiple_lines', 'Multiple Lines:', 'range', 1);
         const threads_range = this.registerFormElement('threads', 'Threads:', 'range', MephistoConfig.defaultThreads());
-        const memory_range = this.registerFormElement('memory', 'Memory:', 'range', 512);
+        const memory_range = this.registerFormElement('memory', 'Memory:', 'range', MephistoConfig.engineDefaults(engine_select.default).memory);
         const limitsWarn = () => refreshLimitWarnings(document.getElementById('set_limits_warn'),
             threads_range.getValue(), memory_range.getValue());
         threads_range.registerChangeListener(limitsWarn);
@@ -631,6 +631,7 @@ class GeneralSettings extends SettingsPage {
         this.registerFormElement('drag_moves', 'Drag Pieces:', 'checkbox', false);
         this.registerFormElement('direct_moves', 'Direct Moves:', 'checkbox', false);
         bind_range_readouts([multipv_range, threads_range, memory_range]);
+        this.followEngineDefaults(engine_select, [memory_range]);
         this.initEngineRules(engine_select, search_mode_select, sync_budget_rows);
     }
 
@@ -664,6 +665,16 @@ class GeneralSettings extends SettingsPage {
                 document.getElementById('humanize_target_row')?.classList.toggle('hidden', v !== 'target');
                 document.getElementById('humanize_custom_block')?.classList.toggle('hidden', v !== 'custom');
             });
+    }
+
+    // Settings whose default is the engine's: while nothing is stored, the row shows what this engine gets.
+    followEngineDefaults(engine_select, elements) {
+        for (const f of elements) f.followsEngine = true;
+        engine_select.registerChangeListener(() => {
+            const d = MephistoConfig.engineDefaults(engine_select.getValue());
+            for (const f of elements) f.default = d[f.name];
+            if (!this.populating) this.pullConfigValues(elements);   // else the read under way comes to them next
+        });
     }
 
     // What the engine choice decides on this page: the budget kind stockfish.online forces, the Elo,

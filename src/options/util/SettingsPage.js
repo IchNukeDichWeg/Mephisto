@@ -181,10 +181,17 @@ export class SettingsPage {
             const stored = f.missing || f.inert?.() ? null : MephistoConfig.get(f.name);
             let value = f.default;
             if (stored) try { value = JSON.parse(stored); } catch { /* unreadable shows the default */ }
-            if (JSON.stringify(value) !== JSON.stringify(f.default)) add(f.elem, this.supplied.includes(f.name) ? null : () => f.setValue(f.default));
+            if (JSON.stringify(value) !== JSON.stringify(f.default)) add(f.elem, this.supplied.includes(f.name) ? null : () => this.resetToDefault(f));
         }
         for (const changed of this.handDrawn) for (const {el, reset} of changed()) add(el, reset);
         return rows;
+    }
+
+    // A default that follows the engine is not stored: it would be the wrong one after the next change of engine.
+    resetToDefault(f) {
+        if (!f.followsEngine) return f.setValue(f.default);
+        MephistoConfig.remove(f.name);
+        this.pullConfigValues([f]);
     }
 
     // A SEARCH BOX OVER THE ROWS. A row matches on its label AND its tooltip; a section whose heading
@@ -309,12 +316,12 @@ export class SettingsPage {
         }
     }
 
-    pullConfigValues() {
+    pullConfigValues(elements = this.formElements) {
         // A READ: persisting setValue's events would save a select's fallback over a stored value
         // that has no <option>.
         this.populating = true;
         try {
-            for (const formElement of this.formElements) {
+            for (const formElement of elements) {
                 // a stored value that is not JSON shows the default
                 let value = formElement.default;
                 const stored = MephistoConfig.get(formElement.name);

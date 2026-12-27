@@ -1,9 +1,12 @@
 // Logic checks: what the panel's controls and incoming messages actually do. The real functions run against a
 // fake panel built from the real popup.html, and each check reads what was stored, pushed or sent to the engine.
 // Run alone with: node test/logic/panel-wiring.test.js
-const {fs, vm, ROOT, ok, MephistoControls, eq, declSrc, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, MephistoControls, eq, declSrc, source, panelSource, fakeChrome} = require('./harness');
 const {fakeWorld, sections} = require('../fake-world'), {fakePage} = require('../fake-page');
 const src = panelSource(), html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+const page = vm.createContext({location: {protocol: 'https:'}, navigator: {}, console, chrome: fakeChrome({})}); page.self = page;
+vm.runInContext(source('src/scripts/config-store.js'), page);
+const {engineDefaults} = page.MephistoConfig;   // the real one
 const {world, decls, typos} = fakeWorld(src), {part, stuck} = sections();
 
 // ---- the fake panel: popup.html as a fake page, which writes down where the focus goes ----
@@ -17,7 +20,7 @@ const WIRES = [...declSrc(src, 'init_quick_settings').matchAll(/^    (\w+)\(\);/
 const REAL = ['init_quick_settings', ...WIRES, 'on_toggle_changed', 'save_setting', 'change_setting', 'push_config_and_resync', 'HOTKEY_TOGGLES', 'SEARCH_BOUNDS', 'move_owners_off', 'apply_search_mode_ui',
     'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'NO_ELO_ENGINES', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'TB_SHOW_MODES', 'PLAYSTYLE_STYLES', 'step_number_input', 'show_selected_name',
     'wire_opacity_slider', 'set_maia2_oppo', 'show_maia2_oppo_source', 'sync_elo_slider', 'paint_elo_slider', 'elo_range', 'elo_stops', 'elo_cap', 'ELO_RANGE', 'FULL_STRENGTH_ELO', 'bot_select_title', 'update_tb_show_row',
-    'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'clamp_compute_time', 'read_config', 'ANALYSIS_LIMIT_MODES', 'RODENT_ENGINES'];
+    'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'clamp_compute_time', 'read_config', 'DEFAULT_ENGINE', 'ANALYSIS_LIMIT_MODES', 'RODENT_ENGINES'];
 const CONFIG = {engine: 'stockfish-19-nnue', variant: 'chess', search_mode: 'time', compute_time: 300, compute_depth: 15, autoplay: false, help_mode: false, manual_mode: false, simon_says_mode: false, threads: 2, memory: 64,
     multiple_lines: 1, move_time: 200, elo: 0, maia3_elo: 1500, maia2_oppo_elo: 1600, playstyle: 'balanced', fourpc_mode: 'ffa', tablebase_show: 'both', tablebase: true, bot_trick_game: ''};
 function panel(config = {}, more = {}) {
@@ -27,7 +30,7 @@ function panel(config = {}, more = {}) {
         own_book: 'old', tablebase_data: 'old', i18n: (k, d) => d, self: {MephistoPanel: {flipTurn: () => log.push('flipTurn')}}, setTimeout: f => { timers.set(++timer, f); return timer; }, clearTimeout: i => timers.delete(i), PANEL_BOOTED: true, read_arrow_opacity: () => 80, arrow_eval_side_of: v => v,
         resync_after_config_change: false, on_settled_change: (el, f) => el.addEventListener('change', f), our_side: () => 'white', is_remote: () => !!more.remote, effective_multipv: () => width.now, tb_show: () => st.config.tablebase_show,
         read_panel_style: () => more.style === undefined ? {opacity: 80, dock: 'left'} : more.style, keep_alive_wanted: () => false, request_remote_configure: (o) => { log.push('configure ' + JSON.stringify(o)); return Promise.resolve(); },
-        MephistoControls, MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, liveEngine: e => e, theme: () => 'light', ARROW_PALETTES: ['default', 'colorblind', 'custom'], applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
+        MephistoControls, MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, engineDefaults, liveEngine: e => e, theme: () => 'light', ARROW_PALETTES: ['default', 'colorblind', 'custom'], applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
         // the page and the reload read the settings at this moment: a value written after them is lost
         push_config: () => { log.push('push'); P.pushed = {...st.config}; }, panel_reload: () => { log.push('reload'); P.reloaded = {...store}; }, stop_current_engine: () => { log.push('stop_current_engine'); P.stopped = {...store}; }, ...more.state};
     const P = {log, root, store, st, width, el: id => root.byId[id], fns: world(REAL, st), pushed: null, reloaded: null,
@@ -93,7 +96,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     eq('WIRE-ENGOPT: a WASM engine searches again on new Threads and Memory', [act(W, 'qs_threads', '5', 'threads'), act(W, 'qs_memory', '256', 'memory')],
         [[5, 5, 5, 'abandon_search', 'search_same_position'], [256, 256, 256, 'abandon_search', 'search_same_position']]);
     eq('WIRE-ENGOPT: Multi Lines is stored and searched at the new width', act(W, 'qs_lines', '3', 'multiple_lines'), [3, 3, 3, 'search_again_at_new_width']);
-    eq('WIRE-ENGOPT: an empty box falls back to a working value', [act(W, 'qs_threads', '', 'threads')[0], act(W, 'qs_memory', '', 'memory')[0], act(W, 'qs_lines', '', 'multiple_lines')[0]], [4, 512, 1]);
+    eq('WIRE-ENGOPT: an empty box falls back to a working value', [act(W, 'qs_threads', '', 'threads')[0], act(W, 'qs_memory', '', 'memory')[0], act(W, 'qs_lines', '', 'multiple_lines')[0]], [4, 256, 1]);
     const typed = (id, v, key) => { const a = act(W, id, v, key); return [W.el(id).value, ...a.slice(0, 3)]; };
     eq('WIRE-ENGOPT: a typed number stays inside the box\'s own range, and the box shows what was stored',
         [typed('qs_threads', '99', 'threads'), typed('qs_threads', '-3', 'threads'), typed('qs_lines', '50', 'multiple_lines'), typed('qs_lines', '-2', 'multiple_lines')],
@@ -652,7 +655,7 @@ part('BOOT', async () => {
     eq('BOOT: a message with an answer keeps the line open for it; a failure is an answer too', [await say(() => Promise.resolve('V')), await say(() => Promise.reject(new Error('bad'))), await say(() => undefined), await say(() => 'plain')], [[true, ['V']], [true, [{error: 'bad'}]], [null, []], [null, []]]);
 });
 {
-    const read = (stored = {}) => world(['read_config', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time'], {log: [], read_arrow_opacity: () => 80, arrow_eval_side_of: v => v, MephistoConfig: {get: k => stored[k] ?? null, defaultThreads: () => 4, theme: () => 'dark', ARROW_PALETTES: ['default', 'colorblind', 'custom']}}).read_config();
+    const read = (stored = {}) => world(['read_config', 'DEFAULT_ENGINE', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time'], {log: [], read_arrow_opacity: () => 80, arrow_eval_side_of: v => v, MephistoConfig: {get: k => stored[k] ?? null, defaultThreads: () => 4, engineDefaults, theme: () => 'dark', ARROW_PALETTES: ['default', 'colorblind', 'custom']}}).read_config();
     const key = new Function(declSrc(src, 'ARROW_COLOR_KEYS') + '; return ARROW_COLOR_KEYS')()[0], col = v => read(v === undefined ? {} : {[key]: v})[key];
     eq('CONFIG: an arrow colour is read; a missing or damaged one is the default', [col('"#112233"'), col(), col('{bad')], ['#112233', '', '']);
     const eng = v => read({engine: v}).engine; eq('CONFIG: an engine that is gone, or not a name at all, is the default one', [eng('"maia3"'), eng('"lc0"'), eng('5'), read().engine], ['maia3', 'stockfish-19-nnue', 'stockfish-19-nnue', 'stockfish-19-nnue']);
@@ -660,7 +663,10 @@ part('BOOT', async () => {
     eq('CONFIG: a named choice is kept; unset, unknown, empty or damaged is its default', [pick('arrow_palette', ['"colorblind"', undefined, '"neon"', '', '{bad']), pick('playstyle', ['"quiet"', '"bogus"', '7']), pick('analysis_limit_mode', ['"nodes"', '"bogus"', 'null'])],
          [['colorblind', 'default', 'default', 'default', 'default'], ['quiet', 'balanced', 'balanced'], ['nodes', 'time', 'time']]);
     eq('CONFIG: a count is clamped, and unset or 0 is its default', [pick('pv_walk_limit', ['99', '0', undefined, '-3']), pick('premove_plies', ['9', '0'])], [[50, 5, 5, 1], [5, 2]]);
-    const c = read({memory: '"256"', variant: '7', multiple_lines: '3'}); eq('CONFIG: a number stored as text counts; a name stored as a number is the default', [c.memory, c.variant, c.multiple_lines, read().memory], [256, 'chess', 3, 512]);
+    const c = read({memory: '"256"', variant: '7', multiple_lines: '3'}); eq('CONFIG: a number stored as text counts; a name stored as a number is the default', [c.memory, c.variant, c.multiple_lines], [256, 'chess', 3]);
+    const mb = (engine, memory) => read({engine: JSON.stringify(engine), ...(memory && {memory})}).memory;
+    eq('CONFIG: with no Memory stored an engine in the browser gets 256 MB, a host or a server 512; a stored value stands for all',
+       [['stockfish-19-nnue', 'fairy-stockfish-14-nnue', 'maia3', 'sf-native', 'tetrarch-native', 'remote', 'cloud-chessapi'].map(e => mb(e)), mb('stockfish-19-nnue', '512'), mb('sf-native', '64')], [[256, 256, 256, 512, 512, 512, 512], 512, 64]);
 }
 // ---- a setting changed while the panel is open: what its part is told ----
 {

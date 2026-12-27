@@ -463,8 +463,9 @@ function read_config() {
     let storedEngine = stored('engine');
     // a non-string (a hand-edited import) would reach every engine-id comparison as-is
     if (typeof storedEngine !== 'string' || REMOVED_ENGINES.includes(storedEngine)) storedEngine = null;
+    const engine = storedEngine || DEFAULT_ENGINE;
     return {
-        engine: storedEngine || 'stockfish-19-nnue',
+        engine,
         // 4PC mode override: 'auto' reads chess.com's mode chip; the mode changes the rules, so a wrong read needs a manual fix.
         fourpc_mode: stored('fourpc_mode') || 'auto',
         elo: stored('elo') || 0, // strength cap; 0 = full strength (no UCI_LimitStrength)
@@ -519,6 +520,7 @@ function read_config() {
         // budget of the open-ended search (Autoplay off / Help / Manual / ponder); 61 = infinite
         analysis_limit_mode: choice('analysis_limit_mode', ANALYSIS_LIMIT_MODES, 'time'),
         analysis_limit: stored('analysis_limit') ?? 61,
+        memory: Number(stored('memory')) || MephistoConfig.engineDefaults(engine).memory,
         explorer_db: JSON.parse(MephistoConfig.get('explorer_db') || '"masters"'),
         playstyle: choice('playstyle', PLAYSTYLE_STYLES, 'balanced'),
         theme: MephistoConfig.theme(),
@@ -526,7 +528,7 @@ function read_config() {
         // that a value is JSON, so a hand-edited "pieces": 1 reached `config.pieces.split` below as a number
         // and threw, leaving the panel dead on every site. A numeric string still counts as its number.
         ...Object.fromEntries(Object.entries({
-            variant: 'chess', maia2_oppo_elo: 1500, compute_depth: 16, multiple_lines: 1, memory: 512,
+            variant: 'chess', maia2_oppo_elo: 1500, compute_depth: 16, multiple_lines: 1,
             auto_resign_cp: 900, safety_net_mode: 'quiet', safety_net_drop: 10, bot_trick_game: 'auto',
             bot_trick_pgn: '', threat_human_elo: 1500, language: 'en', pieces: 'wikipedia.svg', board: 'brown',
         }).map(([k, d]) => {
@@ -1324,7 +1326,7 @@ function wire_search_limit() {
 function wire_engine_options() {
     for (const [id, key, parse] of [
         ['qs_threads', 'threads', v => parseInt(v) || MephistoConfig.defaultThreads()],
-        ['qs_memory', 'memory', v => parseInt(v) || 512],
+        ['qs_memory', 'memory', v => parseInt(v) || MephistoConfig.engineDefaults(config.engine).memory],
         ['qs_lines', 'multiple_lines', v => parseInt(v) || 1],
     ]) {
         const elem = PANEL_ROOT.getElementById(id);

@@ -740,7 +740,7 @@ Five are worth knowing before you go looking:
 
 | Setting | Why it matters |
 |---|---|
-| **Threads** / **Memory** | A fresh install takes half your cores. In-browser engines are clamped to 512 MB by the WebAssembly heap limit; native engines get the full value. |
+| **Threads** / **Memory** | A fresh install takes half your cores. In-browser engines start with 256 MB and are clamped to 512 MB by the WebAssembly heap limit; native and remote engines start with 512 MB and get the full value. |
 | **Panel Style** | **Floating panel** lives in the page and is required for Autoplay and Premove. **Toolbar popup** leaves zero page footprint unless an on-board drawing is on (see [Footprint](#page-footprint)) and closes when you click the board. |
 | **Arrow Palette** | Default, Colour-blind safe or Custom, on the Appearance page. Colour-blind safe is the Okabe-Ito set, which stays distinguishable under the common forms of colour blindness; the shipped colours separate lines by red against green, the one pair that collapses. Custom shows a colour picker per arrow family, and those colours are kept when you switch to another palette and back. |
 | **Playstyle** | Eleven characters chosen among lines the engine already called equal: *Attacking*, *Quiet*, *Greedy*, *Space*, *Sacrifice*, *Safe*, *Drawish*, *Ultra attacking*, *Disrespect*, *Fighter* (turns down a draw for up to 30cp), and *Balanced* (the engine's own pick). Never at a cost: **35cp**, or two thirds of the top move's probability on a human net. Any style but Balanced searches two lines even at **Multi Lines 1**; the row hides itself where it cannot apply. |

@@ -258,6 +258,12 @@
             const cores = navigator.hardwareConcurrency;
             return cores ? Math.max(1, Math.min(24, Math.floor(cores / 2))) : 4;
         },
+        // What an unset key is worth with this engine. The engines that run in the browser get 256 MB of hash: a
+        // 300 ms search can fill 3 % of 512, and every open panel held all of it. A host or a server keeps its 512.
+        engineDefaults(engine) {
+            const in_browser = !/^(remote$|cloud-)|-native$/.test(engine);
+            return {memory: in_browser ? 256 : 512};
+        },
         // Engines that no longer ship -> their successor. A stored one is rewritten on every load, not once:
         // an imported backup can bring one back.
         RETIRED_ENGINES: {'stockfish-dev-nnue': 'stockfish-19-nnue',
