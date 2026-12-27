@@ -127,29 +127,62 @@ body, #mephisto-panel-body { display: flex; }
 }
 #move-annotations { z-index: 51; }
 
-/* Why nothing is happening. Wraps (body is nowrap) and is muted so it never competes with a move. */
-#idle-reason {
-    font: 13px/16px -apple-system, 'Roboto', system-ui, sans-serif;
-    color: #765c17;   /* 5.4:1 on the tint over the #f0f0f0 panel; #8a6d1f was 4.15:1 */
-    background: rgba(255, 214, 102, 0.16);
-    border-radius: 5px;
-    padding: 4px 8px;
-    margin: 6px 8px 0;
-    text-align: center;
+/* THE ANSWER. Two rows of a fixed height over the board: a message that needs more room may take it. */
+#answer {
+    box-sizing: border-box;
+    min-height: 72px;
+    padding: 8px 11px 6px 23px;   /* the board's edges */
+    text-align: left;
+    color: var(--mp-text);
+}
+#answer-top, #answer-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#answer-top { height: 24px; }
+#answer-row { min-height: 34px; }
+#answer-meta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font: var(--fs-row)/20px -apple-system, 'Roboto', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--mp-mute);
+}
+#depth:not(:empty) + #nps:not(:empty)::before { content: ' · '; }
+#moves { min-width: 0; }
+#chess_line_1, #evaluation {
+    font: 500 var(--fs-num)/34px -apple-system, 'Roboto', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+#chess_line_1 { font-weight: 600; }
+#chess_line_1 small { margin-left: 8px; font-size: var(--fs-row); font-weight: 400; color: var(--mp-mute); }
+/* a message in place of a move */
+#chess_line_1.ans-text {
+    font: 500 var(--fs-sec)/20px -apple-system, 'Roboto', system-ui, sans-serif;
     white-space: normal;
+    overflow-wrap: anywhere;
 }
-#idle-reason[hidden] { display: none; }
+#chess_line_1.ans-text:has(progress), #moves:has(progress) { flex: 1; }
+#chess_line_1 progress { display: block; width: 100%; height: 4px; accent-color: var(--mp-on); }
+#evaluation { flex: none; }
+#answer:has(progress) #evaluation { opacity: .4; }   /* the last position's, until this one has its own */
 
-#nps {
-    text-align: center;
-    margin: 6px 0 0 0;
-}
-
-/* body is nowrap, which clipped readout lines longer than the column; let these wrap, tighter. */
-#chess_line_1, #next-move, #evaluation {
+/* What goes with the answer, under the board and in line with it. */
+#wdl, #notes, #panel-line { padding: 0 11px 0 23px; }
+#wdl, #notes {
+    font: var(--fs-row)/20px -apple-system, 'Roboto', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    text-align: left;
     white-space: normal;
-    line-height: 26px;
+    color: var(--mp-mute);
 }
+#wdl { margin-top: 8px; }
+#notes { margin-top: 6px; }
+#notes > :empty { display: none; }
+#notes > :not(:empty) { margin-top: 2px; }
+#tb-line { color: var(--mp-text); }
+#extras .human-error { color: var(--he-light, inherit); }
+body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
+/* why nothing is happening: the one note that must be seen */
+#idle-reason { padding: 4px 8px; border-left: 3px solid var(--mp-warn); border-radius: 3px; background: var(--mp-raised); color: var(--mp-text); }
 
 #eval-bar {
     position: absolute;
@@ -178,47 +211,16 @@ body, #mephisto-panel-body { display: flex; }
     transition: transform 0.4s;
 }
 
-#moves {
-    height: auto;
-    z-index: 5;
-    margin: 10px 0 0 0;
-}
-
-/* min-height, not height: "score / tablebase verdict" wraps in German or with a (50-move drawn) or
-   (local) suffix, and a fixed 23px box painted the second line over #wdl and the line list below. */
-/* min-height: the score + tablebase verdict ("... / Tablebase: winning, DTZ 27 (50-move drawn)", and most
-   de/ru strings) wraps past the 378px column; a fixed height let the second line paint over #wdl. */
-#evaluation {
-    min-height: 23px;
-    z-index: 5;
-    margin: 8px 0 0 0;
-}
-
-/* Win/Draw/Loss from the engine's UCI_ShowWDL; blank for engines that don't report it. */
-#wdl {
-    z-index: 5;
-    text-align: center;
-    margin: 8px 0 0 0;
-}
-
-/* Engine lines and the opening explorer under the board. Alt lines: 14px header + 5 x 21px rows fit
-   without scrolling; book: opening name + 14px W/D/L header + 5 moves (6 x 21px + 14px). */
+/* Engine lines and the opening explorer under the board */
 #alt-lines, #book-lines {
-    width: 368px;
-    margin: 6px 0 0 5px;
-    padding: 0 4px;
-    overflow-y: hidden;
+    margin: 6px 11px 0 23px;
+    overflow: hidden;
     text-align: left;
     white-space: nowrap;
-}
-#alt-lines { max-height: 122px; }
-#book-lines {
-    max-height: 140px;
-    overflow-x: hidden;   /* overflow-y alone made x 'auto': a long row became a scroller, and a classic
-                             scrollbar's ~15px clipped the 5th move of a box sized to exactly its rows */
-    font: 13.5px/21px -apple-system, 'Roboto', system-ui, sans-serif;   /* the alt lines' type: it was 17px under 13.5px */
+    font: 13.5px/21px -apple-system, 'Roboto', system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
 }
+#alt-lines { max-height: 224px; overflow-y: auto; color: var(--mp-dim); }   /* a heading and ten lines */
 #book-lines .bk-opening, #book-lines .bk-line {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -329,16 +331,10 @@ body, #mephisto-panel-body { display: flex; }
 }
 
 /* Turn switch: the king thumb slides left = White / right = Black; tapping flips the side to move. */
-#quick-settings .qs-title-row {
-    flex: none;
-    display: flex;
-    justify-content: center;
-    padding: 10px 10px 8px;
-    margin: 0;
-}
 /* A labelled control: the 46x24 pill is a ::before, the side to move reads beside it, and the
    whole row is the hit target. The track shade carries the answer as well as the thumb. */
-#quick-settings .turn-switch {
+#answer .turn-switch {
+    flex: none;
     position: relative;
     display: flex;
     align-items: center;
@@ -354,7 +350,7 @@ body, #mephisto-panel-body { display: flex; }
     border: 0;
     border-radius: 999px;
 }
-#quick-settings .turn-switch .turn-thumb {
+#answer .turn-switch .turn-thumb {
     position: absolute;
     top: 3px;
     left: 2px;
@@ -372,14 +368,14 @@ body, #mephisto-panel-body { display: flex; }
     border: 0;
     transition: left 0.15s, background 0.15s, color 0.15s;
 }
-#quick-settings .turn-switch.black .turn-thumb {
+#answer .turn-switch.black .turn-thumb {
     left: 25px;
     background: #16171a;
     color: #f6f4f0;
     box-shadow: 0 1px 3px rgba(0, 0, 0, .55);
 }
-#quick-settings .turn-switch:focus-visible { box-shadow: 0 0 0 2px var(--mp-on); }
-#quick-settings .turn-switch::before {
+#answer .turn-switch:focus-visible { box-shadow: 0 0 0 2px var(--mp-on); }
+#answer .turn-switch::before {
     content: "";
     position: absolute;
     left: 0;
@@ -391,28 +387,26 @@ body, #mephisto-panel-body { display: flex; }
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
     transition: background .18s;
 }
-#quick-settings .turn-switch.black::before { background: #26282d; }
+#answer .turn-switch.black::before { background: #26282d; }
 /* On the dark #202127 column that track was 1.09:1 and the black thumb 1.22:1 on it: Black to move
    left only the label. An outline (3.24:1 on the column) and a ring on the thumb (3.31:1 on the
    track) draw the pill again, still a different shade from the solid White track. */
-body.mephisto-dark #quick-settings .turn-switch.black::before {
+body.mephisto-dark #answer .turn-switch.black::before {
     background: #3a3d45;
     box-shadow: inset 0 0 0 1px #6d7078, inset 0 1px 2px rgba(0, 0, 0, .35);
 }
-body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
+body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     box-shadow: 0 0 0 1px #8a8e97, 0 1px 3px rgba(0, 0, 0, .55);
 }
-#quick-settings .turn-switch .turn-side {
-    font-size: 12.5px;
-    font-weight: 500;
+#answer .turn-switch .turn-side {
+    font: var(--fs-row)/20px -apple-system, 'Roboto', system-ui, sans-serif;
     color: var(--mp-dim);
-    white-space: nowrap;
 }
-#quick-settings .turn-switch:hover .turn-side { color: var(--mp-text); }
+#answer .turn-switch:hover .turn-side { color: var(--mp-text); }
 
 #quick-settings .qs-pinned {
     flex: none;
-    padding: 0 10px 8px;
+    padding: 10px 10px 8px;
     border-bottom: 1px solid var(--mp-line);
 }
 
@@ -678,22 +672,6 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     background: linear-gradient(to right, var(--mp-on) var(--fill, 0%), var(--mp-ctl) var(--fill, 0%));
 }
 
-/* Second line of the move readout (tablebase verdict, confidence gap), so the move is never clipped. */
-.line1-extra {
-    display: block;
-    font-size: 13px;
-    line-height: 18px;
-    opacity: 0.75;
-    white-space: normal;
-}
-/* the human-error arrow's hue at 4.5:1 as seen through the opacity above, set inline by human_error_label */
-.line1-extra .human-error { color: var(--he-light, inherit); }
-body.mephisto-dark .line1-extra .human-error { color: var(--he-dark, inherit); }
-
-/* "Why this move": its own line, away from the opponent-mistake toast over the board. */
-#move-reason { white-space: normal; }
-#move-reason[hidden] { display: none; }
-
 /* The walkable panel line scrolls sideways: wrapping would change the height of a positioned panel. */
 #panel-line {
     white-space: nowrap;
@@ -701,7 +679,7 @@ body.mephisto-dark .line1-extra .human-error { color: var(--he-dark, inherit); }
     overflow-y: hidden;
     font-size: 12px;
     line-height: 20px;
-    padding: 0 6px;
+    margin-top: 4px;
     text-align: left;
     /* the scrollbar would eat a third of a 20px row; the strip scrolls programmatically anyway */
     scrollbar-width: none;
@@ -723,7 +701,6 @@ body.mephisto-dark .line1-extra .human-error { color: var(--he-dark, inherit); }
 #snap_follow.following { color: var(--mp-on); }   /* colour only: a bolder label was wider and moved the FEN box */
 
 /* Dark mode (Appearance settings -> class `mephisto-dark` on body) */
-body.mephisto-dark #alt-lines .alt-eval { color: #fff; }
 body.mephisto-dark #game-detection {
     color: #fff;
 }
@@ -865,7 +842,6 @@ body.mephisto-compact #left-col { min-height: 0; }
 body.mephisto-compact #board,
 body.mephisto-compact #eval-bar,
 body.mephisto-compact #wdl,
-body.mephisto-compact #nps,
 body.mephisto-compact #book-lines,
 /* the arrow layers are separate from the board and keep drawing (book arrows too): hide all four */
 body.mephisto-compact #book-annotations,
@@ -879,7 +855,7 @@ body.mephisto-compact #quick-settings .qs-panels {
 body.mephisto-compact #quick-settings .qs-pinned { border-bottom: 0; }
 
 body.mephisto-compact #alt-lines {
-    max-height: 77px;   /* the 14px header + 3 x 21px lines; 84px showed a sliver of a 4th */
+    max-height: 63px;   /* three lines */
 }
 
 /* Native-engine health dot: a missing native host otherwise shows only as a panel that never evaluates. */
@@ -938,7 +914,6 @@ body.mephisto-compact #alt-lines {
 }
 #notice-close:hover, #notice-close:focus-visible { color: var(--mp-text); background: var(--mp-bg); }
 #notice-close[hidden] { display: none; }
-body.mephisto-dark #idle-reason { color: #e8c76a; background: rgba(232, 199, 106, 0.12); }
 body.mephisto-dark #quick-settings #qs_bot_play,
 body.mephisto-dark #quick-settings #qs_bot_draw,
 body.mephisto-dark #quick-settings .qs-oneline > button { background: #2a2b31; color: #e6e6e6; }
@@ -969,43 +944,10 @@ body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363
     letter-spacing: .3px;
 }
 
-/* Readout: the move keeps the weight; everything under it is smaller, quieter and tabular. */
-#moves {
-    font: 500 16px/22px -apple-system, 'Roboto', system-ui, sans-serif;
-    color: var(--mp-text);
-}
-#evaluation, #nps, #wdl {
-    font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif;
-    color: var(--mp-dim);
-}
-#nps, #wdl { color: var(--mp-mute); height: 20px; line-height: 20px; }
-/* Material balance (Settings > Panel): clipped, never wrapped, since a second line would push the panel down. */
-#material {
-    height: 20px;
-    margin: 4px 0 0 0;
-    font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif;
-    color: var(--mp-mute);
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-#material[hidden], body.mephisto-compact #material { display: none; }
-#trap-line { margin: 4px 0 0 0; white-space: normal; font: 12px/16px -apple-system, 'Roboto', system-ui, sans-serif;
-             color: var(--mp-mute); text-align: center; }
-#trap-line[hidden], body.mephisto-compact #trap-line { display: none; }
+#material[hidden], #trap-line[hidden], body.mephisto-compact #material, body.mephisto-compact #trap-line { display: none; }
 #trap-line .trap-count { width: 24px; height: 24px; margin: 0 0 0 4px; padding: 0; border: 1px solid currentColor; border-radius: 4px;
                          background: none; color: inherit; font: inherit; line-height: 22px; cursor: pointer; vertical-align: middle; }
 #trap-line .trap-count:disabled { opacity: 0.35; cursor: default; }
-#next-move { font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif;
-             color: var(--mp-dim); height: 20px; margin: 4px 0 0 0; }
-#move-reason { color: var(--mp-mute);
-               font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif; }
-#alt-lines {
-    font: 13.5px/21px -apple-system, 'Roboto', system-ui, sans-serif;
-    color: var(--mp-dim);
-}
 #alt-lines .alt-moves { color: var(--mp-text); font-weight: 500; }
 /* the continuation: present, readable, and plainly secondary to the move it follows */
 #alt-lines .alt-cont { color: var(--mp-mute); font-weight: 400; }

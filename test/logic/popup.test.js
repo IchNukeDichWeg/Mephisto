@@ -34,7 +34,7 @@ const watch_src = (src) => declsOf(src, WATCH_FNS) + `
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
 const FOURPC_IFACE = declsOf(panelSource(), ['reset_fourpc_lane', 'fourpc_forget_last', 'fourpc_board_shown', 'fourpc_remember_engine']);
 // ...and a position of it: read, searched, shown
-const FOURPC_SEARCH = ['fourpc_team', 'fourpc_position', 'on_new_pos_4pc', 'fourpc_show_eval', 'fourpc_show_best', 'fourpc_show_answer'];
+const FOURPC_SEARCH = ['move_answer', 'score_answer', 'mate_answer', 'fourpc_team', 'fourpc_position', 'on_new_pos_4pc', 'fourpc_show_eval', 'fourpc_show_best', 'fourpc_show_answer'];
 // the panel's settings wiring: init_quick_settings and every function it calls that is declared for it
 const QUICK_SETTINGS = ['init_quick_settings', ...[...declSrc(panelSource(), 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]),
     'on_toggle_changed', 'save_setting', 'change_setting'];
@@ -1006,10 +1006,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        ['material_balance', 'square_heatmap'].every(k => liveKeys().includes(k))
        && /key === 'material_balance' \|\| key === 'square_heatmap'\) && !fourpc_board_shown\(\)\) \{ try \{ board\.resize\(\)/.test(psrc));
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    ok('#material is one clipped line and costs no height while hidden',
-       /#material \{[^}]*height: 20px;[^}]*white-space: nowrap;/.test(css)
-       && /#material\[hidden\], body\.mephisto-compact #material \{ display: none; \}/.test(css)
-       && /<div id="material" hidden><\/div>/.test(fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8')));
+    ok('#material costs no height while hidden', /#material\[hidden\][^{]*\{ display: none; \}/.test(css));
 
     // ---- C: the controller, executed
     const hzBlock = ['HUMANIZE_ORDER', 'HUMANIZE_LABEL', 'humanize_get', 'humanize_flag', 'humanize_rates', 'humanize_thresholds', 'humanize_band_bounds', 'category_for_roll',
@@ -4564,7 +4561,7 @@ print(json.dumps(r))`;
               draw_safety_net=()=>{}, note_engine_healthy=()=>{}, toggle_calculating=()=>{},
               is_one_pass=()=>false, clear_next_move_eta=()=>{}, set_idle_reason=()=>{};`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'   // the readout escapes the move (audit 3.1.335 POPUP1-1)
-            + declSrc(psrc, 'color_name') + '\n' + declSrc(psrc, 'to_play_best') + '\n' + on_engine_best_move_src, c);
+            + declSrc(psrc, 'color_name') + '\n' + declSrc(psrc, 'to_play_best') + '\n' + declSrc(psrc, 'move_answer') + '\n' + on_engine_best_move_src, c);
         try { vm.runInContext(`on_engine_best_move('e2e4', null, true)`, c); } catch (err) { return {err: err.message}; }
         return {best: vm.runInContext('last_eval.bestmove || null', c), played, shown};
     };
@@ -4573,8 +4570,8 @@ print(json.dumps(r))`;
     ok('POPUP1-1: our turn, white to move: the engine move is recorded and autoplayed in every one of the ' + langs.length + ' languages', langs.length === 14 && bad.length === 0, bad.map(l => [l, run(l, 'white')]));
     const pond = JSON.parse(fs.readFileSync(dir + '/de.json', 'utf8'))['panel.msg.pondering'];
     const de = run('de', 'black', true), de2 = run('de', 'white', true);
-    ok('POPUP1-1: ...their turn in German: nothing is played and the readout says Pondering', de.best === null && de.played.length === 0 && !!pond && (de.shown[0] || '').startsWith(pond), de);
-    ok('POPUP1-1: ...our turn in German with ponder on: no Pondering prefix on our own move', !!(de2.shown || [])[0] && !de2.shown[0].startsWith(pond), de2);
+    ok('POPUP1-1: ...their turn in German: nothing is played and the readout says Pondering', de.best === null && de.played.length === 0 && !!pond && de.shown[0]?.full.startsWith(pond) && pond.startsWith(de.shown[0].note) && de.shown[0].note && de.shown[0].move === 'e2e4', de);
+    ok('POPUP1-1: ...our turn in German with ponder on: no Pondering prefix on our own move', !!(de2.shown || [])[0] && !de2.shown[0].full.startsWith(pond) && de2.shown[0].note === '', de2);
 }
 // ---- audit 3.1.331 POPUP1-2: a set position survives an Engine/Variant change and is searched afterwards ----
 (async () => {
@@ -5966,16 +5963,16 @@ print(json.dumps(r))`;
         ok('POPUP1-1 (3.1.335): alt-lines panel still shows the move as text', panel.innerHTML.includes('&lt;img'), panel.innerHTML);
     }
 
-    // 2. the readout line ("White to play, best move is ...")
+    // 2. the move over the board
     {
-        let shown = null;
-        const c = vm.createContext({
-            update_best_move: (h) => { shown = h(); }, notate: (fen, u) => u,   // notate's fallback: the raw string
+        const els = {chess_line_1: {classList: {toggle() {}}}, extras: {}};
+        const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => els[id]}, readout_extras: () => '', readout_text: (x) => x(), notate: (fen, u) => u,   // notate's fallback: the raw string
             config: {}, last_eval: {fen: 'x'}, turn: 'w', our_turn_now: () => true, to_play_best: (c, m) => 'White to play, best move is ' + m,
         });
-        vm.runInContext(esc + declSrc(src, 'show_best_move'), c);
+        vm.runInContext(esc + declsOf(src, ['html_of', 'set_html', 'move_answer', 'show_best_move', 'last_best_move_line', 'update_best_move', 'update_best_move_suffix']), c);
         c.show_best_move(BAD);
-        ok('POPUP1-1 (3.1.335): readout carries no engine markup', typeof shown === 'string' && !shown.includes('<img'), shown);
+        const shown = els.chess_line_1.innerHTML;
+        ok('POPUP1-1 (3.1.335): readout carries no engine markup', shown.includes('&lt;img') && !shown.includes('<img'), shown);
     }
 
     // 3. the cloud reply is rejected at the door when a move is not UCI
@@ -6534,7 +6531,7 @@ print(json.dumps(r))`;
         + declsOf(src, ['html_of', 'set_html', 'readout_text']) + '\n';
     const mk = () => {
         // the markup as shipped: #chess_line_1 carries data-i18n-html="panel.not_detected_hint"
-        const line = {dataset: {i18nHtml: 'panel.not_detected_hint'}, innerHTML: en['panel.not_detected_hint']};
+        const line = {dataset: {i18nHtml: 'panel.not_detected_hint'}, classList: {toggle() {}}, innerHTML: en['panel.not_detected_hint']};
         const root = {getElementById: (id) => id === 'chess_line_1' ? line : null,
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
@@ -6883,7 +6880,7 @@ print(json.dumps(r))`;
     ok('POPUP1-3 (3.1.337): the boot pass, update_best_move_suffix and the readout\'s hint key are found',
         thenBody && fn('function update_best_move_suffix() {') && hintKey === 'panel.not_detected_hint', hintKey);
     const mk = (painted) => {
-        const line = {dataset: {i18nHtml: hintKey}, innerHTML: 'If your chess game is not detected<br>try reloading the page'};
+        const line = {dataset: {i18nHtml: hintKey}, classList: {toggle() {}}, innerHTML: 'If your chess game is not detected<br>try reloading the page'};
         const root = {getElementById: (id) => id === 'chess_line_1' ? line : null,
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
@@ -6916,13 +6913,13 @@ print(json.dumps(r))`;
     // the settings-page path's repaint for the same keys
     const watch = line("if (key === 'tablebase' || key === 'tablebase_show') {");
     const code = [line('function tb_show_tb()'), line('function tb_show_engine('),
-                  declsOf(src, ['html_of', 'set_html']), fn('function update_evaluation('), line('const readout_text =')].join('\n');
+                  declsOf(src, ['html_of', 'set_text', 'paint_evaluation', 'update_evaluation']), line('const readout_text =')].join('\n');
     ok('POPUP1-4 (3.1.337): the select handler, the settings repaint and update_evaluation are found', quick && watch && fn('function update_evaluation('));
     const mk = () => {
-        const evalEl = {innerHTML: ''}, saved = {};
+        const evalEl = {textContent: ''}, tbEl = {textContent: ''}, saved = {}, row = () => [evalEl.textContent, tbEl.textContent].join(' / ');
         let onChange = null;
         const sel = {value: 'both', addEventListener: (t, f) => { onChange = f; }};
-        const root = {getElementById: (id) => id === 'evaluation' ? evalEl : id === 'qs_tb_show' ? sel : null};
+        const root = {getElementById: (id) => id === 'evaluation' ? evalEl : id === 'tb-line' ? tbEl : id === 'qs_tb_show' ? sel : null};
         const c = vm.createContext({PANEL_ROOT: root, saved});
         // a finished search on a 6-man position the tablebase answered
         vm.runInContext(`var config = {computer_evaluation: true, tablebase_show: 'both'}, last_eval = {fen: 'K'};
@@ -6933,23 +6930,23 @@ print(json.dumps(r))`;
             ${code}
             ${quick}
             function settings_change(key) {${watch}\n}`, c);
-        vm.runInContext("update_evaluation('Score: 2.31 at depth 24'); wire_tablebase_show();", c);
-        return {c, evalEl, sel, fire: () => onChange()};
+        vm.runInContext("update_evaluation({score: '+2.31', full: 'f'}); wire_tablebase_show();", c);
+        return {c, row, sel, fire: () => onChange()};
     };
     {
-        const {evalEl, sel, fire} = mk();
-        const before = evalEl.innerHTML;
+        const {row, sel, fire} = mk();
+        const before = row();
         sel.value = 'engine'; fire();
         ok('POPUP1-4 (3.1.337): after the search ended, Engine only drops the tablebase verdict from the row',
-            before === 'Score: 2.31 at depth 24 / Tablebase: winning' && evalEl.innerHTML === 'Score: 2.31 at depth 24', [before, evalEl.innerHTML]);
+            before === '+2.31 / Tablebase: winning' && row() === '+2.31 / ', [before, row()]);
         sel.value = 'tablebase'; fire();
-        ok('POPUP1-4 (3.1.337): ...and Tablebase only shows just the verdict', evalEl.innerHTML === 'Tablebase: winning', evalEl.innerHTML);
+        ok('POPUP1-4 (3.1.337): ...and Tablebase only shows just the verdict', row() === ' / Tablebase: winning', row());
     }
     {
-        const {c, evalEl} = mk();
+        const {c, row} = mk();
         vm.runInContext("config.tablebase_show = 'engine'; settings_change('tablebase_show');", c);
         ok('POPUP1-4 (3.1.337): the same change made on the settings page repaints the row too',
-            evalEl.innerHTML === 'Score: 2.31 at depth 24', evalEl.innerHTML);
+            row() === '+2.31 / ', row());
     }
     const ip = fn('async function initPanel(');
     ok('POPUP1-4 (3.1.337): a reopened panel forgets the previous panel\'s evaluation line before it can be repainted',
@@ -8793,7 +8790,7 @@ const G1 = (() => {
         var updates = 0, draws = 0; function update_best_move() { updates++; } function draw_moves() { draws++; }
         function user_color(k, d) { return d; } function notate(f, u) { return u; }`, ec);
     vm.runInContext(fnSrc('win_percent') + fnSrc('line_cp_ours') + fnSrc('contrast_hex') + fnSrc('readable_hex') + blocks
-        + (declsOf(psrc, ['HUMAN_ERROR_MIN_DEPTH', 'HUMAN_ERROR_COLOR', 'READOUT_EXTRA_OPACITY', 'human_error_state', 'human_error_maia_expected', 'human_error_hidden_of', 'human_error_compute', 'refresh_human_error', 'human_error_shown', 'human_error_label']) + '\n'), ec);
+        + (declsOf(psrc, ['HUMAN_ERROR_MIN_DEPTH', 'HUMAN_ERROR_COLOR', 'human_error_state', 'human_error_maia_expected', 'human_error_hidden_of', 'human_error_compute', 'refresh_human_error', 'human_error_shown', 'human_error_label']) + '\n'), ec);
     const e = (x) => vm.runInContext(x, ec);
     const mk = (fen, depth, scores) => e(`last_eval = {fen: ${JSON.stringify(fen)}, activeLines: ${scores.length}, lines: ${JSON.stringify(['d2d4', 'e1e2', 'e1f1'].slice(0, scores.length).map((m, i) => ({move: m, pv: m, score: scores[i], depth})))}}`);
     mk(FEN, 8, [20, -60, -90]); e('refresh_human_error(false)');
@@ -8805,7 +8802,7 @@ const G1 = (() => {
        e('human_error_shown().move') === 'e1e2' && e('updates') === 1 && e('draws') === 1);
     ok('...labelled as an error with its cost: "Human error: e1e2?! -0.8 (inaccuracy)"',
        /Human error: e1e2\?! -0\.8 \(inaccuracy\)/.test(e('human_error_label()'))
-       && /--he-light:#68351d;--he-dark:#cba08c/.test(e('human_error_label()')));   // sienna, shaded per theme (POPUP5-VIS-3)
+       && /--he-light:#a0522d;--he-dark:#b37557/.test(e('human_error_label()')), e('human_error_label()'));   // sienna, shaded per theme (POPUP5-VIS-3)
     mk(FEN, 20, [20, 10, -60]); e('refresh_human_error(false)'); e('refresh_human_error(true)');
     ok('...and it stays: later frames and the bestmove of the same position do not swap it or repaint', e('human_error_shown().move') === 'e1e2' && e('updates') === 1);
     e('config.human_error = false');
@@ -9584,7 +9581,7 @@ const G1 = (() => {
     const dir = ROOT + '/src/i18n/locales';
     const en = JSON.parse(fs.readFileSync(dir + '/en.json', 'utf8')), de = JSON.parse(fs.readFileSync(dir + '/de.json', 'utf8'));
     try {
-        const el = {chess_line_1: {innerHTML: ''}, evaluation: {innerHTML: ''}};
+        const el = {chess_line_1: {classList: {toggle() {}}, innerHTML: ''}, evaluation: {textContent: ''}};
         const root = {getElementById: (id) => el[id] || null, querySelectorAll: () => []};
         const c = vm.createContext({console: {log() {}, warn() {}}, JSON, Date, Math, PANEL_ROOT: root}); c.self = c; c.window = c;
         vm.runInContext(isrc, c);
@@ -9607,23 +9604,23 @@ const G1 = (() => {
               paint_idle_detection=()=>{}, paint_relay_status=()=>{}, show_maia2_oppo_source=()=>{}, repaint_setup_fen_msg=()=>{}, sync_bot_row=()=>{}, rebuild_bot_row=()=>{};
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
-            + ['html_of', 'set_html', 'set_text', 'color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
+            + ['html_of', 'set_html', 'set_text', 'color_name', 'to_play_best', 'readout_text', 'move_answer', 'score_answer', 'mate_answer', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'paint_evaluation', 'apply_language',
                'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move'].map(n => declSrc(psrc, n)).join('\n')
             + '\nfunction set_panel_lang() {} function paint_memory_label() {} function paint_limit_label() {}', c);   // apply_language sets the panel lang (SHOT-PANEL-15, own check)
         // a one-pass engine (Maia) answers once, in English, before the German table arrives
         vm.runInContext(`on_engine_evaluation(last_eval); on_engine_best_move('e2e4', null, true);`, c);
-        const enLine = el.chess_line_1.innerHTML, enEval = el.evaluation.innerHTML;
+        const enLine = el.chess_line_1.title, enEval = el.evaluation.title;
         c.DE = de;
         vm.runInContext(`MephistoI18n.setStrings('de', DE); apply_language();`, c);
         const want = de['panel.msg.white_to_play_best'].replace('{move}', 'e2e4');
         // 224 cp from a one-pass net is White's expected score 78% (POPUP1-VIS-9), not "Score: +2.24 at depth 1"
         const wantEval = de['panel.msg.expected_score'].replace('{pct}', '78');
         ok('SHOT-LIVE-5: the readout painted in English before the locale loaded is re-formatted in German by the language pass',
-           enLine.startsWith('White to play') && el.chess_line_1.innerHTML === want, [enLine, el.chess_line_1.innerHTML]);
-        ok('SHOT-LIVE-5: ...and so is the Score line', enEval.startsWith('Expected score for White: 78%') && el.evaluation.innerHTML === wantEval, [enEval, el.evaluation.innerHTML]);
+           enLine.startsWith('White to play') && el.chess_line_1.title === want && el.chess_line_1.innerHTML === 'e2e4', [enLine, el.chess_line_1.title]);
+        ok('SHOT-LIVE-5: ...and so is the Score line', enEval.startsWith('Expected score for White: 78%') && el.evaluation.title === wantEval && el.evaluation.textContent === '78%', [enEval, el.evaluation.title]);
         // a later engine frame for another position still wins over the rebuilt one
         vm.runInContext(`last_eval = {fen: 'x', lines: [{score: -50, depth: 9}]}; on_engine_evaluation(last_eval);`, c);
-        ok('SHOT-LIVE-5: ...a new frame replaces it, in the loaded language', el.evaluation.innerHTML === de['panel.msg.expected_score'].replace('{pct}', '43'), el.evaluation.innerHTML);
+        ok('SHOT-LIVE-5: ...a new frame replaces it, in the loaded language', el.evaluation.title === de['panel.msg.expected_score'].replace('{pct}', '43') && el.evaluation.textContent === '43%', el.evaluation.title);
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-5 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-PANEL-16 / POPUP1-VIS-12: the Loaded row names the engine as the Engine dropdown does ----
@@ -9673,7 +9670,7 @@ const G1 = (() => {
     const dir = ROOT + '/src/i18n/locales';
     const en = JSON.parse(fs.readFileSync(dir + '/en.json', 'utf8')), de = JSON.parse(fs.readFileSync(dir + '/de.json', 'utf8'));
     try {
-        const el = {chess_line_1: {innerHTML: ''}, evaluation: {innerHTML: ''}, nps: {textContent: ''}};
+        const el = {chess_line_1: {classList: {toggle() {}}, innerHTML: ''}, evaluation: {textContent: ''}, nps: {textContent: ''}};
         const root = {getElementById: (id) => el[id] || null};
         const c = chessWorld({console: {log() {}, warn() {}}, JSON, PANEL_ROOT: root, EN: en, DE: de});
         vm.runInContext(isrc, c);
@@ -9686,14 +9683,14 @@ const G1 = (() => {
             var puzzle_from_page = false, puzzle_rating = null, puzzle_solutions = null;
             let last_best_move_line = null, last_eval_string = null;
             const esc_html = (s) => String(s);\n`
-            + ['html_of', 'set_html', 'set_text', 'color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'last_puzzle_answer',
+            + ['html_of', 'set_html', 'set_text', 'color_name', 'to_play_best', 'readout_text', 'move_answer', 'score_answer', 'mate_answer', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'paint_evaluation', 'last_puzzle_answer',
                'show_puzzle_answer', 'show_board_result', 'VARIANT_REASONS', 'on_engine_best_move', 'show_variant_over', 'show_no_move'].map(n => declSrc(psrc, n)).join('\n'), c);
         // paint in English, load German, then the two repaints apply_language makes (SHOT-LIVE-5 pins that it makes them)
         const relang = (paint) => {
             vm.runInContext(`MephistoI18n.setStrings('en', EN); ${paint};`, c);
-            const before = [el.chess_line_1.innerHTML, el.evaluation.innerHTML];
+            const said = () => [el.chess_line_1.title || el.chess_line_1.innerHTML, el.evaluation.title || el.evaluation.textContent], before = said();
             vm.runInContext(`MephistoI18n.setStrings('de', DE); update_best_move_suffix(); update_evaluation(last_eval_string);`, c);
-            return [before, [el.chess_line_1.innerHTML, el.evaluation.innerHTML]];
+            return [before, said()];
         };
         const wins = (side) => de['panel.msg.wins'].replace('{side}', de[side]);
         let r = relang(`show_board_result('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3')`);   // fool's mate
@@ -10280,11 +10277,12 @@ const G1 = (() => {
             update_evaluation: (t) => shown.push(t), opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'b', dict: {},
             is_one_pass: () => false});
         vm.runInContext(`function i18n(k, d, v) { return (dict[k] ?? d).replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
-            ${['html_of', 'set_html', 'set_text', 'mate_text', 'pawns_text', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['html_of', 'set_html', 'set_text', 'mate_text', 'pawns_text', 'score_answer', 'mate_answer', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         // the WASM parser stores mate White-relative: Black to move with "score mate 3" is mate -3
-        const paint = (mate) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, mate}]}); return shown[0] && shown[0](); };
+        const paint = (mate) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, mate}]}); const a = shown[0]?.(); at.push(a?.score); return a?.full ?? a; }, at = [];
         ok('SHOT-LIVE-8: Black mating reads "Black mates in 3"', paint(-3) === 'Black mates in 3', paint(-3));
         ok('SHOT-LIVE-8: ...White mating reads "White mates in 2"', paint(2) === 'White mates in 2', paint(2));
+        ok('...and the score itself is "#-3" and "#2"', at.includes('#-3') && at.includes('#2'), at);
         ok('SHOT-LIVE-8: ...mate 0 (the side to move is mated) reads "Checkmate!", not "mates in 0"', paint(0) === 'Checkmate!' && paint(-0) === 'Checkmate!', [paint(0), paint(-0)]);
         const bad = [];
         for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.json'))) {
@@ -10308,16 +10306,16 @@ const G1 = (() => {
             last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w', line_color: () => '#fff', san_preview: (f, pv) => pv.join(' '), esc_html: String,
             our_side: () => 'white', is_one_pass: () => false});
         vm.runInContext(`function i18n(k, d, v) { return d.replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
-            ${['html_of', 'set_html', 'set_text', 'mate_text', 'pawns_text', 'line_score_text', 'render_alt_lines', 'on_engine_evaluation', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'ua_label']
+            ${['html_of', 'set_html', 'set_text', 'mate_text', 'pawns_text', 'line_score_text', 'score_answer', 'render_alt_lines', 'on_engine_evaluation', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'ua_label']
                 .map(n => declSrc(psrc, n)).join('\n')}`, c);
-        const row = (score) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, score}]}); return shown[0] && shown[0](); };
+        const row = (score) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, score}]}); return shown[0]?.(); };
         const alt = (score) => { c.config.multiple_lines = 2; c.last_eval = {fen: 'F', lines: [{pv: ['e2e4'], score}]}; c.render_alt_lines(); c.config.multiple_lines = 1;
             return (/class="alt-eval"[^>]*>([^<]*)</.exec(panel.innerHTML) || [])[1]; };
         const want = {30: '+0.30', 100: '+1.00', '-5': '-0.05', 0: '0.00', '-250': '-2.50'};
         const bad = [];
         for (const [cp, txt] of Object.entries(want)) {
             const got = [row(+cp), alt(+cp), c.arrow_label({score: +cp}), c.ua_label({cp: +cp})];
-            if (got[0] !== `Score: ${txt} at depth 20` || got.slice(1).some(g => g !== txt)) bad.push([cp, got]);
+            if (got[0].full !== `Score: ${txt} at depth 20` || got[0].score !== txt || got.slice(1).some(g => g !== txt)) bad.push([cp, got]);
         }
         ok('SHOT-PANEL-7: the Score row prints signed pawns with two decimals ("+0.30", "+1.00"), as the alt lines and arrows do', bad.length === 0, bad);
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-7 threw: ' + (e && e.stack || e)); }
@@ -10342,7 +10340,7 @@ const G1 = (() => {
         const paint = (seat, mode, turn, mate) => {
             c.shown.length = 0; c.frame = {mate, depth: 9}; vm.runInContext(`fourpc_last = ''; fourpc_busy = false;`, c);
             c.on_new_pos_4pc(`${seat}:${mode}:${turn}-0,0,0,0-1,1,1,1-x`);
-            return c.shown[0] && c.shown[0]();
+            return c.shown[0]?.().full;
         };
         ok('VIS-FORMATS-1: Teams, the other team mating yours reads "Your team is mated in 3", not "Checkmate in -3"',
            paint('R', 'teams', 'B', 3) === 'Your team is mated in 3', paint('R', 'teams', 'B', 3));
@@ -10385,12 +10383,12 @@ const G1 = (() => {
         vm.runInContext(`function i18n(k, d, v) { return d.replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
             function is_one_pass() { return one; }
             var eval_bar_fen = null, held_eval_line = null, eval_overlay_last = null; function send_eval_overlay() {}
-            ${['html_of', 'set_html', 'set_text', 'EVAL_MIN_DEPTH', 'mate_text', 'pawns_text', 'one_pass_expected', 'one_pass_pct', 'eval_bar_text', 'update_eval_bar', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['html_of', 'set_html', 'set_text', 'EVAL_MIN_DEPTH', 'mate_text', 'pawns_text', 'score_answer', 'one_pass_expected', 'one_pass_pct', 'eval_bar_text', 'update_eval_bar', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         const paint = (score, depth, onePass) => {
             shown.length = 0; fills.length = 0; c.one = onePass;
             c.on_engine_evaluation({lines: [{depth, score}]});
             const o = vm.runInContext('eval_overlay_last', c);
-            return {row: shown[0] && shown[0](), bar: o.text, white: o.winningWhite, frac: fills[0]};
+            return {row: shown[0]?.().full, bar: o.text, white: o.winningWhite, frac: fills[0]};
         };
         // Maia-2 at the start position: 224 cp is the net's 78% expected score for White, not "+2.24"
         const m = paint(224, 1, true);
@@ -10510,7 +10508,7 @@ const G1 = (() => {
     };
     const rule = (sel) => (css.match(new RegExp('(?:^|\\n)' + sel.replace(/[.#]/g, '\\$&') + '\\s*\\{([^}]*)\\}')) || [])[1] || '';   // the rule whose selector list is exactly sel
     ok('POPUP2-VIS-1 (3.1.343): #book-lines hides x overflow, and its rows end in an ellipsis',
-       /overflow-x:\s*hidden/.test(rule('#book-lines')) && /text-overflow:\s*ellipsis/.test(rule('#book-lines .bk-opening, #book-lines .bk-line'))
+       /overflow:\s*hidden/.test(rule('#alt-lines, #book-lines')) && /text-overflow:\s*ellipsis/.test(rule('#book-lines .bk-opening, #book-lines .bk-line'))
        && /overflow:\s*hidden/.test(rule('#book-lines .bk-opening, #book-lines .bk-line')), [rule('#book-lines'), rule('#book-lines .bk-opening, #book-lines .bk-line')]);
     const long = run({explorer_data: {fen: 'f', opening: {eco: 'B90', name: 'Sicilian Defense: Najdorf Variation, English "Attack"'}, moves: [{san: 'e5', white: 2, draws: 1, black: 1}]}});
     ok('POPUP2-VIS-1 (3.1.343): the opening row carries its full name, escaped, as a title',
@@ -10598,8 +10596,7 @@ const G1 = (() => {
     const cell = rule('#book-lines .bk-line > b, #book-lines .bk-san'), wdl = rule('#book-lines .bk-line > .bk-pct:first-of-type');
     ok('POPUP2-VIS-5 (3.1.343): the move cell (and the header spacer) and the W/D/L cell are fixed-width inline blocks',
        /display:\s*inline-block/.test(cell) && /min-width:\s*52px/.test(cell) && /display:\s*inline-block/.test(wdl) && /min-width:\s*\d+px/.test(wdl), [cell, wdl]);
-    const font = (rule('#book-lines').match(/font:\s*([^;]+);/) || [])[1], alt = ((css.match(/\n#alt-lines \{\s*font:\s*([^;]+?);/) || [])[1]);
-    ok('POPUP2-VIS-5 (3.1.343): the book box uses the alt lines\' type (13.5px/21px), not 17px', font && alt && font === alt, [font, alt]);
+    ok('POPUP2-VIS-5 (3.1.343): the book box uses the alt lines\' type, from the one rule', /font:/.test(rule('#alt-lines, #book-lines')) && !/font:/.test(rule('#book-lines')));
     const dir = ROOT + '/src/i18n/locales/', en = JSON.parse(fs.readFileSync(dir + 'en.json', 'utf8'));
     const gaps = fs.readdirSync(dir).filter(f => f.endsWith('.json')).flatMap(f => {
         const d = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
@@ -10670,7 +10667,7 @@ const G1 = (() => {
     const before = (css.match(/\n#alt-lines \.alt-eval::before \{([^}]*)\}/) || [])[1] || '';
     ok('POPUP2-VIS-7 (3.1.343): popup.css draws --line as a chip before the eval, and the eval keeps the text colour',
        /background:\s*var\(--line/.test(before) && /content:\s*''/.test(before)
-       && /\n#alt-lines \.alt-eval \{[^}]*color:\s*var\(--mp-text\)/.test(css) && /body\.mephisto-dark #alt-lines \.alt-eval \{ color: #fff; \}/.test(css), before);
+       && /\n#alt-lines \.alt-eval \{[^}]*color:\s*var\(--mp-text\)/.test(css), before);
 }
 
 // Audit 3.1.343 POPUP2-RARE-9: the piece-count guard (>16 a side, >8 pawns, one king each) ran for standard
@@ -11901,20 +11898,19 @@ const G1 = (() => {
     const e = ev('Escape'); dispatch(e);
     ok('POPUP4-RARE-7: Esc still closes it and leaves only the hotkey listener', !byId(body, 'mp-shortcuts') && e.prevented && docL.length === 1, docL.length);
 }
-// ---- audit 3.1.343 POPUP4-VIS-13: the 4-player alt-line list carries the same Eval header as the 2-player one ----
+// ---- audit 3.1.343 POPUP4-VIS-13: the 4-player alt-line list looks like the 2-player one ----
 {
     const psrc = panelSource();
     const panel = {style: {}, innerHTML: ''};
     const c = vm.createContext({config: {multiple_lines: 3}, Math, parseInt,
         PANEL_ROOT: {getElementById: (id) => id === 'alt-lines' ? panel : null},
-        i18n: (k, d) => k === 'panel.col_eval' ? 'Bewertung' : d, alt_eval_style: () => '', line_color: () => '#000000'});
+        i18n: (k, d) => d, alt_eval_style: () => '', line_color: () => '#000000'});
     const pawnsAt = psrc.indexOf('const pawns_text = ');   // POPUP1's signed eval format
     vm.runInContext(psrc.slice(pawnsAt, psrc.indexOf('\n', pawnsAt) + 1) + declSrc(psrc, 'esc_html') + '\n' + declsOf(psrc, ['html_of', 'set_html']) + '\n' + declSrc(psrc, 'render_alt_lines_4pc'), c);
     const lines = [{move: 'd2d4', pv: ['d2d4', 'e13e12'], score: 40}, {move: 'e2e4', pv: ['e2e4'], score: 20}, {move: 'c2c3', score: -10}];
     vm.runInContext('render_alt_lines_4pc', c)(lines, 1);
     const heads = (panel.innerHTML.match(/<div class="alt-head">/g) || []).length;
-    ok('POPUP4-VIS-13: the 4-player list starts with one translated Eval header row, as the 2-player list does',
-       heads === 1 && panel.innerHTML.startsWith('<div class="alt-head">Bewertung</div>'), panel.innerHTML.slice(0, 80));
+    ok('POPUP4-VIS-13: the 4-player list has no heading, as the 2-player list has none', heads === 0, panel.innerHTML.slice(0, 80));
     ok('POPUP4-VIS-13: ...followed by every shown line', (panel.innerHTML.match(/<div class="alt-line">/g) || []).length === 3);
     vm.runInContext('render_alt_lines_4pc', c)([lines[0]], 1);
     ok('POPUP4-VIS-13: a single line still hides the list (no lone header)', panel.style.display === 'none' && panel.innerHTML === '', panel.innerHTML);
@@ -11949,7 +11945,7 @@ const G1 = (() => {
             for (let i = 0; i < 4; i++) await tick();
             ok('VIS-PANELBOARD-11: a German panel names the seat in German in the status line ("Blau am Zug", was "Blue am Zug")',
                c.status[0] === '4-Spieler-Schach - Blau am Zug', c.status);
-            ok('VIS-PANELBOARD-11: ...and in the best-move readout', c.best[c.best.length - 1] === 'Blau am Zug, bester Zug ist d2d4', c.best);
+            ok('VIS-PANELBOARD-11: ...and in the best-move readout', c.best.at(-1).full === 'Blau am Zug, bester Zug ist d2d4' && c.best.at(-1).move === 'd2d4', c.best);
             const names = ['red', 'blue', 'yellow', 'green'].map(n => 'panel.fourpc_seat_' + n);
             const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).flatMap(f => {
                 const d = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
@@ -12247,7 +12243,7 @@ const G1 = (() => {
     }
     ok('POPUP5-VIS-7: no English rating sentence puts a fixed "A" before {elo}', bad.length === 0, bad);
 }
-// ---- audit 3.1.343 POPUP5-VIS-3: the human-error line read 2.3:1 (dark) / 3.1:1 (light) under .line1-extra's opacity ----
+// ---- audit 3.1.343 POPUP5-VIS-3: the human-error line read 2.3:1 (dark) / 3.1:1 (light) ----
 {
     const s = panelSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
@@ -12255,15 +12251,12 @@ const G1 = (() => {
     vm.runInContext(`var config = {human_error: true}; var last_eval = {fen: 'F'}; var PICK = null; var COLOR = null;
         function human_error_shown() { return PICK; } function notate(f, u) { return u; } function i18n(k, d, v) { return String(d).replace(/\\{(\\w+)\\}/g, (m, x) => v && x in v ? v[x] : m); }
         function user_color(k, d) { return COLOR || d; }
-        ${declsOf(s, ['HZ_ERR_MARK', 'HZ_MATCH_LABEL', 'HUMAN_ERROR_COLOR', 'READOUT_EXTRA_OPACITY'])}
+        ${declsOf(s, ['HZ_ERR_MARK', 'HZ_MATCH_LABEL', 'HUMAN_ERROR_COLOR'])}
         ${declSrc(s, 'contrast_hex')}\n${declSrc(s, 'readable_hex')}\n${declSrc(s, 'human_error_label')}`, c);
-    // independent WCAG maths, on the colour as SEEN: the text blended into the panel at the parent's opacity
+    // independent WCAG maths
     const rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
     const lum = (a) => a.map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
-    const opacity = Number(/\.line1-extra \{[^}]*opacity:\s*([\d.]+)/.exec(css)?.[1]);
-    const seen = (fg, bg) => { const F = rgb(fg), B = rgb(bg); const m = F.map((v, i) => v * opacity + B[i] * (1 - opacity));
-        const [d, l] = [lum(m), lum(B)].sort((x, y) => x - y); return (l + 0.05) / (d + 0.05); };
-    ok('POPUP5-VIS-3: READOUT_EXTRA_OPACITY matches .line1-extra in popup.css', opacity === vm.runInContext('READOUT_EXTRA_OPACITY', c), opacity);
+    const seen = (fg, bg) => { const [d, l] = [lum(rgb(fg)), lum(rgb(bg))].sort((x, y) => x - y); return (l + 0.05) / (d + 0.05); };
     const bad = [];
     // default sienna, the colour-blind palette's indigo, and custom picks at both ends
     for (const col of [null, '#332288', '#ffff00', '#000080', '#ffffff', '#000000']) {
@@ -12271,12 +12264,12 @@ const G1 = (() => {
         const html = vm.runInContext('human_error_label()', c);
         const L = /--he-light:(#[0-9a-f]{6})/.exec(html)?.[1], D = /--he-dark:(#[0-9a-f]{6})/.exec(html)?.[1];
         if (!/class="human-error"/.test(html) || !L || !D) { bad.push(`${col}: ${html}`); continue; }
-        if (seen(L, '#f0f0f0') < 4.5 || seen(L, '#ffffff') < 4.5) bad.push(`${col} light ${L}: ${seen(L, '#f0f0f0').toFixed(2)}`);
+        if (seen(L, '#ffffff') < 4.5) bad.push(`${col} light ${L}: ${seen(L, '#ffffff').toFixed(2)}`);
         if (seen(D, '#16171b') < 4.5) bad.push(`${col} dark ${D}: ${seen(D, '#16171b').toFixed(2)}`);
     }
     ok('POPUP5-VIS-3: the human-error text reads at 4.5:1 as seen, in both themes and every palette', bad.length === 0, bad);
     ok('POPUP5-VIS-3: ...and the stylesheet picks the shade by theme',
-       /\.line1-extra \.human-error \{ color: var\(--he-light/.test(css) && /body\.mephisto-dark \.line1-extra \.human-error \{ color: var\(--he-dark/.test(css));
+       /\n#extras \.human-error \{ color: var\(--he-light/.test(css) && /body\.mephisto-dark #extras \.human-error \{ color: var\(--he-dark/.test(css));
 }
 // ---- audit 3.1.343 POPUP5-VIS-11: a Maia line under 0.5% was labelled '0%' on its arrow ----
 {
@@ -12625,20 +12618,6 @@ const G1 = (() => {
         ok('...and the dark one at 3:1 or more on #16171b', !!dc && ratio(dc, '#16171b') >= 3, dc && ratio(dc, '#16171b'));
         ok('...inside the 344px the board is drawn at (border-box)', /box-sizing:\s*border-box/.test(light) && /height:\s*344px/.test(light), light);
     } catch (e) { fails++; console.log('FAIL VIS-CSS-14 threw: ' + (e && e.stack || e)); }
-}
-
-{
-    // SHOT-PANEL-8 / VIS-CSS-3: #evaluation had a fixed 23px height but wraps, so a score + tablebase verdict
-    // ("... / Tablebase: winning, DTZ 27 (50-move drawn)", most de/ru strings) painted its second line over #wdl.
-    // Measured in the in-page panel: a 2-line score now pushes the 5th engine line to end 6px above the button row.
-    try {
-        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-        const re = /([^{}]+)\{([^{}]*)\}/g; let m; const hits = [];
-        while ((m = re.exec(css))) if (m[1].split(',').some(s => s.trim() === '#evaluation')) hits.push(m[2]);
-        ok('SHOT-PANEL-8: no rule gives the wrapping score line a fixed height', hits.length > 0 && hits.every(b => !/(^|[;\s])height\s*:/.test(b)), hits);
-        ok('...it keeps its one-line 23px as a floor', hits.some(b => /min-height:\s*23px/.test(b)), hits);
-        ok('...and it wraps (white-space: normal)', hits.some(b => /white-space:\s*normal/.test(b)), hits);
-    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-8 threw: ' + (e && e.stack || e)); }
 }
 
 {
@@ -13106,7 +13085,7 @@ const G1 = (() => {
         const panel = (lines, simon = false) => {
             const layer = {'move-annotations': [], 'response-annotations': []};
             const c = make(['=engine_hint_arrows', '=last_draw_trace', 'line_stroke', 'forced_chain_steps', 'pv_walk_arrows', 'forced_chain_arrows', 'tablebase_arrows', 'engine_line_arrows',
-                'human_mark_arrows', 'give_slots', 'send_engine_arrows', 'draw_moves', 'threat_arrows', 'draw_response', 'redraw_after_flip', '=PIECE_WORD', 'piece_of_move', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
+                'human_mark_arrows', 'give_slots', 'send_engine_arrows', 'draw_moves', 'threat_arrows', 'draw_response', 'redraw_after_flip', '=PIECE_WORD', 'piece_of_move', 'our_turn_now', 'move_answer', 'show_best_move', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
                 var config = {multiple_lines: ${lines}, threat_analysis: true, threat_human: true, simon_says_mode: ${simon}, variant: 'chess'}, turn = 'w', last_pos = {}, instant_reply_fen = null, net_retry_fen = null;
                 var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: ${lines}, lines: [{move: 'e2e4', score: 30, pv: 'e2e4 e7e5'}, {move: 'd2d4', score: 25, pv: 'd2d4 d7d5'}].slice(0, ${lines})};
                 var PANEL_ROOT = {getElementById: (id) => layer[id] || null}, board = {position: () => ({e2: 'wP'})}, our_side = () => 'white';
@@ -13142,11 +13121,11 @@ const G1 = (() => {
 {
     const {ok, make, run} = G1;
     const writes = [], els = {};
-    for (const id of ['nps', 'wdl', 'evaluation', 'alt-lines', 'chess_line_1', 'move-reason', 'move-annotations', 'response-annotations', 'net-annotations', 'book-annotations']) {
+    for (const id of ['nps', 'depth', 'wdl', 'evaluation', 'alt-lines', 'chess_line_1', 'move-reason', 'move-annotations', 'response-annotations', 'net-annotations', 'book-annotations']) {
         let text = '', html = '';
-        els[id] = {style: {}, hidden: false, querySelector: () => null, get textContent() { return text; }, set textContent(v) { text = v; writes.push(id); }, get innerHTML() { return html; }, set innerHTML(v) { html = v; writes.push(id); }};
+        els[id] = {style: {}, classList: {toggle() {}}, hidden: false, querySelector: () => null, get textContent() { return text; }, set textContent(v) { text = v; writes.push(id); }, get innerHTML() { return html; }, set innerHTML(v) { html = v; writes.push(id); }};
     }
-    const c = make(['=html_of', 'set_html', 'set_text', 'set_minimized', 'paint_layer', 'on_engine_evaluation', 'update_evaluation', 'render_wdl', 'line_score_text', 'render_alt_lines', 'render_move_reason', '=move_reason_key', '=last_eval_string', '=last_best_move_line',
+    const c = make(['=html_of', 'set_html', 'set_text', 'set_minimized', 'paint_layer', 'on_engine_evaluation', 'update_evaluation', 'paint_evaluation', 'move_answer', 'score_answer', 'render_wdl', 'line_score_text', 'render_alt_lines', 'render_move_reason', '=move_reason_key', '=last_eval_string', '=last_best_move_line',
         'update_best_move', 'update_best_move_suffix', 'show_best_move', 'our_turn_now', 'pv_moves', 'format_nps', 'group_digits', 'nps_is_trustworthy', '=NPS_MIN_MS', '=NPS_MAX', '=mate_text', '=pawns_text', '=last_draw_trace', 'draw_moves', 'pv_walk_arrows',
         'forced_chain_arrows', 'tablebase_arrows', 'engine_line_arrows', 'human_mark_arrows', 'refutation_arrows', 'give_slots', 'threat_arrows', 'draw_response', 'send_engine_arrows'], `
         var turn = 'w', our_side = () => 'white', config = {multiple_lines: 3, computer_evaluation: true, move_reason: true, threat_analysis: true, variant: 'chess', threads: 1}, board = {orientation: () => 'white'}, tablebase_data = null;
@@ -13162,16 +13141,16 @@ const G1 = (() => {
     const frame = (...a) => { writes.length = 0; run(c, `frame(${a})`); return writes.slice().sort().join(); };
     const first = frame(20, 30, 900000), deeper = frame(21, 30, 900000), same = frame(21, 30, 900000), scored = frame(22, 35, 950000);
     ok('WRITES: the first frame of a position writes each row and each layer that has something, once',
-        first === 'alt-lines,chess_line_1,evaluation,move-annotations,move-reason,net-annotations,nps,response-annotations,wdl', first);
-    ok('WRITES: one depth deeper with the same lines and scores writes the score row alone', deeper === 'evaluation', deeper);
+        first === 'alt-lines,chess_line_1,depth,evaluation,move-annotations,move-reason,net-annotations,nps,response-annotations,wdl', first);
+    ok('WRITES: one depth deeper with the same lines and scores writes the depth alone', deeper === 'depth', deeper);
     ok('WRITES: the same frame again writes nothing', same === '', same);
-    ok('WRITES: new scores write the rows and the labels that show them', scored === 'alt-lines,evaluation,move-annotations,nps', scored);
+    ok('WRITES: new scores write the rows and the labels that show them', scored === 'alt-lines,depth,evaluation,move-annotations,nps', scored);
     run(c, 'set_minimized(true)');
     const away = frame(23, 50, 990000) + frame(24, 55, 1000000);
     writes.length = 0; run(c, 'set_minimized(true); set_minimized(false)');
     const back = writes.slice().sort().join();
     ok('WRITES: a minimized panel is not written, and its restore writes what changed, once and as it stands', away === '' && back === scored
-        && els.nps.textContent === "1'000'000 NPS" && els.evaluation.innerHTML === 'Score: +0.55 at depth 24' && frame(24, 55, 1000000) === '', [away, back, els.nps.textContent, els.evaluation.innerHTML]);
+        && els.nps.textContent === "1'000'000 NPS" && els.evaluation.textContent === '+0.55' && els.depth.textContent === 'depth 24' && frame(24, 55, 1000000) === '', [away, back, els.nps.textContent, els.evaluation.textContent]);
 }
 // ---- a held premove: its walks run once per pair, the book is asked every time ----
 {
@@ -13243,13 +13222,13 @@ const G1 = (() => {
     try {
         const show = (mode, turn, uci = 'f3e5', before = '') => {
             const said = [], drawn = [], sent = [];
-            const c = make(['=last_puzzle_answer', '=engine_hint_arrows', '=last_draw_trace', 'show_puzzle_answer', 'draw_moves', 'send_engine_arrows', 'our_turn_now', '=html_of', 'set_text'], `
+            const c = make(['=last_puzzle_answer', '=engine_hint_arrows', '=last_draw_trace', 'show_puzzle_answer', 'move_answer', 'draw_moves', 'send_engine_arrows', 'our_turn_now', '=html_of', 'set_text'], `
                 var config = {simon_says_mode: false, help_mode: false}, turn = ${JSON.stringify(turn)}, last_eval = {fen: 'F ' + turn, lines: []};
                 var puzzle_from_page = false, puzzle_rating = null, puzzle_solutions = null, PANEL_ROOT = {getElementById: () => null};
                 var board = {position: () => ({f3: 'wN', d8: 'bQ'})}, our_side = () => 'white', puzzle_key = (f) => f, puzzle_pick = () => ${JSON.stringify(uci)};
                 var i18n = (k, d, v) => k + '=' + String(d).replace('{move}', v?.move), notate = (f, m) => m, line_color = () => '#000', bgTrace = () => {};
                 var toggle_calculating = () => {}, update_evaluation = () => {}, draw_eval_bar_unevaluated = () => {}, render_wdl = () => {}, draw_response = () => {}, draw_safety_net = () => {};
-                var update_best_move = (t) => said.push(t()), paint_layer = (id, arrows = []) => { if (id === 'move') drawn.splice(0, 9, ...arrows.map(a => a.move)); }, push_hint_arrows = () => sent.push(engine_hint_arrows.map(a => a.move).join());`, {said, drawn, sent});
+                var update_best_move = (t) => { const a = t(); said.push(a.full ?? a); }, paint_layer = (id, arrows = []) => { if (id === 'move') drawn.splice(0, 9, ...arrows.map(a => a.move)); }, push_hint_arrows = () => sent.push(engine_hint_arrows.map(a => a.move).join());`, {said, drawn, sent});
             run(c, `config.${mode} = true; ${before}; show_puzzle_answer(${JSON.stringify(uci)}); draw_moves();`);
             return [said.join(), drawn.join(), sent.join()].join('|');
         };
@@ -13292,7 +13271,7 @@ const G1 = (() => {
     const live = liveKeysDecl();
     // changes: a list of storage events; the paint runs when the timers are fired after all of them
     const run = (events, setup = '') => {
-        const timers = [], log = [], row = {text: 'Score: 0.31', set innerHTML(t) { this.text = t; }};
+        const timers = [], log = [], row = {textContent: '+0.31'};
         const c = vm.createContext({console: {log() {}, warn() {}}, log, row, setTimeout: (f) => timers.push(f), clearTimeout() {}});
         const spies = ['redraw_after_flip', 'render_alt_lines', 'update_best_move_suffix', 'render_move_reason', 'draw_moves', 'update_evaluation', 'abandon_search', 'request_fen', 'on_new_pos', 'search_same_position',
             'search_again_at_new_width', 'request_automove', 'autoplay_best_move', 'push_config', 'ensure_classifier', 'redraw_user_arrows', 'send_to_active_tab', 'render_explorer', 'render_panel_line', 'sync_quick_settings', 'keep_alive', 'keep_alive_wanted', 'request_threat_human', 'second_opinion_rating_changed'];
@@ -13302,14 +13281,14 @@ const G1 = (() => {
             ${spies.map(n => `function ${n}(...a) { log.push([${JSON.stringify(n)}, ...a].join(' ')); }`).join('\n')}
             ${live}
             ${watch_src(psrc)}
-            ${declsOf(psrc, ['html_of', 'set_html', 'DISPLAY_REPAINT_MS', 'display_repaint_timer', 'schedule_display_repaint', 'repaint_display'])}
+            ${declsOf(psrc, ['html_of', 'set_text', 'paint_evaluation', 'DISPLAY_REPAINT_MS', 'display_repaint_timer', 'schedule_display_repaint', 'repaint_display'])}
             watch_config_changes();`, c);
         const fire = vm.runInContext('listener', c);
         for (const ev of events) fire(Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, {newValue: JSON.stringify(v)}])), 'local');
         const before = log.filter(l => l === 'redraw_after_flip').length;
         vm.runInContext(setup, c);
         timers.forEach(f => f());
-        return {log, row: row.text, before, paints: log.filter(l => l === 'redraw_after_flip').length, live: vm.runInContext('LIVE_CONFIG_KEYS', c)};
+        return {log, row: row.textContent, before, paints: log.filter(l => l === 'redraw_after_flip').length, live: vm.runInContext('LIVE_CONFIG_KEYS', c)};
     };
     try {
         const SHOWN = ['forced_lines', 'pv_walk', 'pv_walk_limit', 'threat_analysis', 'safety_net_mode', 'safety_net_drop', 'live_classify', 'class_on_board', 'live_classify_which', 'move_reason', 'move_notation', 'session_stats', 'opp_prep', 'threat_human', 'threat_human_elo'];
@@ -13786,16 +13765,16 @@ const G1 = (() => {
 (async () => {
     const {ok, make, run} = G1;
     try {
-        const line = {innerHTML: ''};
+        const line = {classList: {toggle() {}}, innerHTML: ''}, extras = {innerHTML: ''};
         const c = make(['=last_best_move_line', '=html_of', 'set_html', 'set_text', 'update_best_move', 'update_best_move_suffix', 'readout_extras', 'apply_live_config_key'], `
-            var config = {second_opinion: true, variant: 'chess', human_error: false}, PANEL_ROOT = {getElementById: () => line};
+            var config = {second_opinion: true, variant: 'chess', human_error: false}, PANEL_ROOT = {getElementById: (id) => (id === 'extras' ? extras : line)};
             var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, asked = 0, LIST = new Map([['d2d4', 0.4]]), prep = '';
             var readout_text = (x) => (typeof x === 'function' ? x() : x), none = () => '';
             var puzzle_label = none, move_confidence_label = none, human_reply_label = none, human_error_label = none, player_book_label = none,
                 safety_net_label = none, session_stats_label = none, opp_prep_label = () => prep;
             var threat_human_elo = () => 1500, notate = (f, m) => m, i18n = (k, d, v) => String(d).replace(/\\{(\\w+)\\}/g, (m, x) => (v && x in v ? v[x] : m));
             var reply = null, human_probs = async () => { asked++; return reply ? reply(asked) : LIST; }, draw_moves = () => {}, apply_engine_strength_key = () => {};
-            var update_line_height = () => {}, abandon_search = () => {}, ensure_classifier = () => {}, mark_config_resync = () => {};`, {line});
+            var update_line_height = () => {}, abandon_search = () => {}, ensure_classifier = () => {}, mark_config_resync = () => {};`, {line, extras});
         c.MephistoParts = {};
         run(c, fs.readFileSync(ROOT + '/src/popup/second-opinion.js', 'utf8'));
         run(c, `var {request_second_opinion, second_opinion_rating_changed, second_opinion_label} = MephistoParts.secondOpinion(self);`);
@@ -13804,23 +13783,23 @@ const G1 = (() => {
         run(c, `request_second_opinion('F', 'e2e4')`);
         await new Promise(r => setTimeout(r, 0));
         ok('BUG-04 (3.1.347): a late Second Opinion is added to the painted readout', before === 'Best move is e4'
-            && /^Best move is e4<span class="line1-extra">.*d2d4/.test(line.innerHTML), [before, line.innerHTML]);
+            && line.innerHTML === before && /d2d4/.test(extras.innerHTML), [before, extras.innerHTML]);
         run(c, `prep = 'they play c5 here'; update_best_move(null)`);
         ok('BUG-04 (3.1.347): ...as is the label of any lookup that repaints with null (opponent preparation, player book)',
-            /^Best move is e4<span.*they play c5 here/.test(line.innerHTML), line.innerHTML);
+            /they play c5 here/.test(extras.innerHTML), extras.innerHTML);
         // switched on once the search is over: asked for, and shown
         run(c, `prep = ''; last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}; asked = 0; config.second_opinion = false; update_best_move(null)`);
-        const off = line.innerHTML;
+        const off = extras.innerHTML;
         run(c, `config.second_opinion = true; apply_live_config_key('second_opinion', true)`);
         await new Promise(r => setTimeout(r, 0));
         ok('BUG-04 (3.1.347): Second Opinion switched on after the search asks about the position on screen',
-            off === 'Best move is e4' && c.asked === 1 && /d2d4/.test(line.innerHTML), [off, c.asked, line.innerHTML]);
+            off === '' && c.asked === 1 && /d2d4/.test(extras.innerHTML), [off, c.asked, extras.innerHTML]);
         run(c, `config.second_opinion = false; apply_live_config_key('second_opinion', false)`);
         await new Promise(r => setTimeout(r, 0));
         ok('BUG-04 (3.1.347): ...and switched off it asks nothing', c.asked === 1, c.asked);
         // no answer: a load that failed is asked again on every later frame (the client holds it back), an empty list once
         const asks = async (reply, frames) => { c.reply = reply; run(c, `config.second_opinion = true; last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}; asked = 0;`);
-            for (let i = 0; i < frames; i++) { run(c, `request_second_opinion('F', 'e2e4')`); await new Promise(r => setTimeout(r, 0)); } return [c.asked, /d2d4/.test(line.innerHTML)].join(); };
+            for (let i = 0; i < frames; i++) { run(c, `request_second_opinion('F', 'e2e4')`); await new Promise(r => setTimeout(r, 0)); } return [c.asked, /d2d4/.test(extras.innerHTML)].join(); };
         const failed = await asks((n) => { if (n < 3) throw new Error('no net'); return new Map([['d2d4', 0.4]]); }, 5), empty = await asks(() => null, 5);
         ok('Second Opinion: a net that failed to load is asked again and shown; an empty answer is asked for once more', failed === '3,true' && empty.startsWith('2,'), [failed, empty]);
     } catch (e) { ok('BUG-04 (3.1.347): harness ran', false, String(e.stack || e)); }
@@ -13832,9 +13811,9 @@ const G1 = (() => {
     try {
         const FEN = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1';
         const answer = (setup, uci = 'e2e4') => {
-            const el = {evaluation: {innerHTML: 'old'}, 'move-annotations': {querySelector: () => null}}, log = [];
+            const el = {evaluation: {textContent: 'old'}, 'tb-line': {textContent: ''}, 'move-annotations': {querySelector: () => null}}, log = [];
             let cb = null;
-            const c = make(['=TABLEBASE_MAX_MEN', '=tablebase_wanted', '=tablebase_data', '=last_eval_string', 'piece_count', 'request_tablebase', 'grade_with_tablebase', '=html_of', 'set_html', 'set_text', 'update_evaluation',
+            const c = make(['=TABLEBASE_MAX_MEN', '=tablebase_wanted', '=tablebase_data', '=last_eval_string', 'piece_count', 'request_tablebase', 'grade_with_tablebase', '=html_of', 'set_html', 'set_text', 'update_evaluation', 'paint_evaluation', 'move_answer',
                 'redraw_after_flip', 'our_turn_now', '=PIECE_WORD', 'piece_of_move', 'show_best_move'], `
                 var config = {tablebase: true, computer_evaluation: true, variant: 'chess', threat_analysis: true, simon_says_mode: false}, turn = 'w', our_side = () => 'white', board = {position: () => ({e1: 'wK'})}, i18n = (k, d) => d, esc_html = (x) => x;
                 var last_eval = {fen: ${JSON.stringify(FEN)}, bestmove: 'e2e4', threat: 'e5e4', lines: [{move: 'e2e4'}]}, ply_facts = [{fen: ${JSON.stringify(FEN)}, tb: null}, {fen: 'x', tb: null}, undefined];
@@ -13842,32 +13821,32 @@ const G1 = (() => {
                 var tablebase_enabled = () => true, tablebase_max_men = () => 7, tb_show_tb = () => true, tb_show_engine = () => true;
                 var tablebase_label = () => (tablebase_data ? 'TB win' : ''), tablebase_pick = () => tablebase_data?.moves[0].uci || null;
                 var readout_text = (x) => x, move_possible_here = () => true, to_play_best = (s, m) => m, notate = (f, m) => m;
-                var update_best_move = (t) => log.push('readout', typeof t === 'function' ? t() : t), update_best_move_suffix = () => log.push('suffix'), render_move_reason = () => {};
+                var update_best_move = (t) => log.push('readout', (typeof t === 'function' ? t() : t).move), update_best_move_suffix = () => log.push('suffix'), render_move_reason = () => {};
                 var clear_annotations = () => log.push('clear'), draw_moves = () => log.push('moves'), draw_book_moves = () => {},
                     set_eval_bar_fill = () => {}, render_wdl = () => {}, redraw_user_arrows = () => {}, refresh_user_arrows = () => {}, draw_opp_prep = () => {};
                 var request_threat_human = (f, m) => log.push('ask reply to ' + m);`,
                 {el, log, chrome: {runtime: {sendMessage: (m, f) => { cb = f; }}}});
-            run(c, `last_eval_string = 'Score: 0.31 at depth 24'; ${setup}`);
+            run(c, `last_eval_string = {score: '+0.31', depth: 24, full: 'Score: +0.31 at depth 24'}; ${setup}`);
             run(c, `request_tablebase(${JSON.stringify(FEN)})`);
             log.length = 0;
             cb({category: 'win', dtz: 1, moves: [{uci}]});
-            return {row: el.evaluation.innerHTML, log, facts: run(c, 'ply_facts.map(p => p?.tb)'), shown: run(c, '[last_eval.bestmove, last_eval.threat, last_eval.humanReply]')};
+            return {row: `${el.evaluation.textContent}|${el['tb-line'].textContent}`, log, facts: run(c, 'ply_facts.map(p => p?.tb)'), shown: run(c, '[last_eval.bestmove, last_eval.threat, last_eval.humanReply]')};
         };
         let r = answer('');
         ok('a tablebase answer after the last engine frame still reaches the move grades, for its own position only', r.facts.join() === 'win,,', r.facts);
-        ok('BUG-05 (3.1.347): the verdict joins the evaluation row when the answer lands after the search', r.row === 'Score: 0.31 at depth 24 / TB win', r);
+        ok('BUG-05 (3.1.347): the verdict gets its line under the score when the answer lands after the search', r.row === '+0.31|TB win', r);
         ok('BUG-05 (3.1.347): ...the arrows are redrawn after the wipe', r.log.includes('clear') && r.log.lastIndexOf('moves') > r.log.lastIndexOf('clear'), r.log);
         ok('BUG-05 (3.1.347): the same move keeps the threat', r.shown[1] === 'e5e4', r.shown);
         r = answer("last_eval.humanReply = {uci: 'e5e4'};", 'e1f2');
         ok('BUG-05 (3.1.347): another move drops the threat and the human reply to the engine\'s move, and asks for the reply to its own',
             JSON.stringify(r.shown) === '["e1f2",null,null]' && r.log.includes('ask reply to e1f2'), [r.shown, r.log]);
-        ok('BUG-05 (3.1.347): a pick that differs from the engine\'s move updates the row too', r.row === 'Score: 0.31 at depth 24 / TB win' && r.log.includes('readout') && r.log.includes('moves'), r);
+        ok('BUG-05 (3.1.347): a pick that differs from the engine\'s move updates the row too', r.row === '+0.31|TB win' && r.log.includes('readout') && r.log.includes('moves'), r);
         r = [r, answer('config.simon_says_mode = true;', 'e1f2')].map(x => x.log.slice(0, 2).join());
         ok('BUG-05 (3.1.347): ...with the move, and in Hand & Brain with its piece alone', r.join('|') === 'readout,e1f2|readout,King', r);
         r = answer('tb_show_engine = () => false;');
-        ok('BUG-05 (3.1.347): "Tablebase only" replaces the engine\'s score', r.row === 'TB win', r);
+        ok('BUG-05 (3.1.347): "Tablebase only" replaces the engine\'s score', r.row === '|TB win', r);
         r = answer('last_eval.lines = [undefined]; last_eval.bestmove = undefined;');
-        ok('BUG-05 (3.1.347): before the first engine line the previous position\'s score is not repainted under this verdict', r.row === 'old' && !r.log.includes('moves'), r);
+        ok('BUG-05 (3.1.347): before the first engine line the previous position\'s score is not repainted under this verdict', r.row === 'old|' && !r.log.includes('moves'), r);
     } catch (e) { ok('BUG-05 (3.1.347): harness ran', false, String(e.stack || e)); }
 }
 
@@ -13970,6 +13949,6 @@ const G1 = (() => {
     const lost = await push(1, f.mk(RAW));
     ok('GAP-20 (3.1.347): a Tetrarch error is shown as it was sent', good(lost), lost);
     const best = await push(2, {bestmove: '<b>h2h3</b>', lines: [{move: 'h2h3', pv: ['<b>h2h3</b>', '<i>a</i>'], score: 1}, {pv: ['d2d4'], score: 0}]});
-    ok('GAP-20 (3.1.347): ...and so are its best move and its lines', /&lt;b&gt;h2h3&lt;\/b&gt;/.test(best) && !/<b>/.test(best)
+    ok('GAP-20 (3.1.347): ...and so are its lines; its best move goes on as text, for update_best_move_suffix to escape', best.move === '<b>h2h3</b>'
        && /<span class="alt-moves">&lt;b&gt;h2h3&lt;\/b&gt;<\/span> <span class="alt-cont">&lt;i&gt;a&lt;\/i&gt;<\/span>/.test(panel.innerHTML), [best, panel.innerHTML]);
 })().catch(e => { fails++; console.log('FAIL GAP-20 (3.1.347) threw: ' + (e && e.stack || e)); });

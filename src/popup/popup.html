@@ -56,6 +56,23 @@
 <span id="engine-health" title="" style="display: none"></span>
 <!-- NO data-i18n: apply() would overwrite a detected game; paint_idle_detection() translates it. -->
 <div id="game-detection">No Chess Game Detected</div>
+<!-- THE ANSWER: whose move it is, the move and its score. Its height stands, so the board under it never jumps. -->
+<div id="answer">
+    <div id="answer-top">
+        <div id="qs_turn_switch" class="turn-switch tooltipped" role="button" tabindex="0" data-position="left"
+             data-i18n-tip="panel.tip.turn_switch"
+             data-tooltip="Whose turn to move - click to flip if it's wrong (puzzles / custom positions).">
+            <span class="turn-thumb">&#9812;</span>
+            <span id="qs_turn_side" class="turn-side">White to move</span>
+        </div>
+        <span id="answer-meta"><span id="depth"></span><span id="nps"></span></span>
+    </div>
+    <div id="answer-row">
+        <div id="moves"><div id="chess_line_1" class="ans-text" data-i18n-html="panel.not_detected_hint">If your chess game is not detected<br>try reloading the page</div></div>
+        <div id="evaluation"></div>
+    </div>
+</div>
+
 <!-- the arrow layers and the eval bar are positioned against #board-area, so they move with the board -->
 <div id="board-area">
 <div id="board"></div>
@@ -66,15 +83,7 @@
 <div id="net-annotations"></div>
 </div>
 
-<div id="moves">
-    <div id="chess_line_1" data-i18n-html="panel.not_detected_hint">If your chess game is not detected<br>try reloading the page</div>
-</div>
-<div id="idle-reason" hidden></div>
-<div id="nps"></div>
-<div id="evaluation"></div>
 <div id="wdl" style="display: none"></div>
-<div id="material" hidden></div>
-<div id="trap-line" hidden></div>
 <div id="alt-lines" style="display: none"></div>
 <div id="book-lines" style="display: none"></div>
 <div id="panel-line" hidden></div>
@@ -87,8 +96,16 @@
     <button id="snap_follow" type="button" hidden
             data-i18n-title="panel.tip.follow_screen" title="Re-read the same area of the screen twice a second, so a board that is playing there -- a video, a stream, another app -- keeps the panel in step without capturing each move by hand. Only available after a screen capture, since it needs the area that capture found.">Follow screen</button>
 </div>
+<!-- what goes with the answer, each on its own line and only while there is something to say -->
+<div id="notes">
+<div id="idle-reason" hidden></div>
+<div id="tb-line"></div>
+<div id="extras"></div>
 <div id="move-reason" hidden></div>
 <div id="next-move"></div>
+<div id="material" hidden></div>
+<div id="trap-line" hidden></div>
+</div>
 <div id="notices">
 <!-- NO href on these: injected into the game page, href="#" opened the game in a new tab on any
      click the handler missed. check_for_update() sets the real URL; the other two use keydown. -->
@@ -152,15 +169,6 @@
 </div>
 
 <div id="quick-settings">
-<div class="qs-title-row">
-        <div id="qs_turn_switch" class="turn-switch tooltipped" role="button" tabindex="0" data-position="left"
-             data-i18n-tip="panel.tip.turn_switch"
-             data-tooltip="Whose turn to move - click to flip if it's wrong (puzzles / custom positions).">
-            <span class="turn-thumb">&#9812;</span>
-            <span id="qs_turn_side" class="turn-side">White to move</span>
-        </div>
-    </div>
-
     <!-- Pinned: Autoplay and the engine are what changes mid-game; the tabs below may scroll, this never does. -->
     <div class="qs-pinned">
     <div class="qs-row qs-toggle">

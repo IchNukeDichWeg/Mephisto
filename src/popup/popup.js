@@ -80,11 +80,11 @@ const popup = {
     get turn() { return turn; },
     copy_diagnostics, copy_to_button, current_pgn, draw_moves, engine_to_return_to, format_nps, fresh_timing,
     game_fullmove, game_replay, hold_idle_reason, hold_position, hz_maia_probs, line_color, line_cp_ours,
-    lines_share_one_eval, lookup_cooling, manual_play, move_owners_off, native_error_detail,
+    lines_share_one_eval, lookup_cooling, manual_play, mate_answer, move_answer, move_owners_off, native_error_detail,
     native_host_missing, native_send, notate, other_rules, our_side, panel_body, panel_reload,
     premove_reply_playable, push_config, pv_walk_back, pv_walk_forward, replay_holds, request_clear_hint,
     request_console_log, request_draw_hint, request_remote_configure, resolve_click_tab, review_game,
-    send_engine_uci, send_to_active_tab, set_detection_status, set_html, set_idle_reason, set_text,
+    score_answer, send_engine_uci, send_to_active_tab, set_detection_status, set_html, set_idle_reason, set_text,
     setup_fen_msg, stored_engine, tablebase_category_for_us, toggle_calculating, toggle_compact,
     update_best_move, update_evaluation
 };
@@ -124,10 +124,11 @@ function set_html(el, html) {
     html_of.set(el, html);
     el.innerHTML = html;
 }
-function set_text(el, text) {
+function set_text(el, text, title = '') {
     if (!el) return;
-    if (held_writes) held_writes.set(el, () => set_text(el, text));
-    else if (el.textContent !== text) el.textContent = text;
+    if (held_writes) { held_writes.set(el, () => set_text(el, text, title)); return; }
+    if (el.textContent !== text) el.textContent = text;
+    if ((el.title || '') !== title) el.title = title;
 }
 function set_minimized(on) {
     const held = held_writes;
@@ -179,6 +180,14 @@ const one_pass_expected = (cp) => 1 / (1 + Math.pow(10, -cp / 400));
 const one_pass_pct = (cp) => Math.min(99, Math.max(1, Math.round(one_pass_expected(cp) * 100)));
 // A readout cached as a builder (see update_best_move) is formatted on each paint, so it follows the language.
 const readout_text = (x) => typeof x === 'function' ? x() : x;
+// THE ANSWER over the board shows the move and the score alone, big; the sentence each stands for is its tooltip.
+// Texts, unlike a readout that is a plain string, which is markup and is drawn as a message.
+function move_answer(move, full = move, note = '') { return {move, full, note}; }
+function score_answer(cp, depth) {
+    const score = pawns_text(cp);
+    return {score, depth, full: i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score, depth})};
+}
+function mate_answer(mate, full = mate_text(mate)) { return mate === 0 ? full : {score: `#${mate}`, full}; }
 
 // a decimal in the UI language's separator (de '45,3%'); evals keep the point, see MephistoI18n.num
 const fmt_num = (x, digits) => { try { return MephistoI18n.num(x, digits); } catch (e) { return Number(x).toFixed(digits); } };
@@ -1943,13 +1952,16 @@ function show_best_move(best) {
     const ours = our_turn_now();
     if (config.simon_says_mode) {
         const piece = ours ? piece_of_move(best) : '';
-        if (piece || !ours) update_best_move(piece);
+        if (piece || !ours) update_best_move(piece && move_answer(piece));
         return piece;
     }
     // Pondering the opponent's turn: say so, or it looks like a stalled search (Maia can't ponder)
     const pondering = config.ponder && !ours && !is_one_pass();
     const fen = last_eval.fen, side = turn;
-    update_best_move(() => `${pondering ? i18n('panel.msg.pondering', 'Pondering - ') : ''}` + to_play_best(side, esc_html(notate(fen, best))));
+    update_best_move(() => {
+        const move = notate(fen, best), note = pondering ? i18n('panel.msg.pondering', 'Pondering - ') : '';
+        return move_answer(move, note + to_play_best(side, move), note.replace(/[\s-]+$/, ''));
+    });
 }
 
 function on_engine_best_move(best, threat, isTerminal=false) {
@@ -2304,9 +2316,9 @@ function on_engine_evaluation(info) {
     const {mate, score, depth} = l0;
     // a one-pass net has no depth (it always says 1) and no pawn score: its number is an expected score
     const pct = is_one_pass() ? one_pass_pct(score) : null;
-    update_evaluation(('mate' in l0) ? () => mate_text(mate)
-        : (pct !== null) ? () => i18n('panel.msg.expected_score', 'Expected score for White: {pct}%', {pct})
-        : () => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score: pawns_text(score), depth}));
+    update_evaluation(('mate' in l0) ? () => mate_answer(mate)
+        : (pct !== null) ? () => ({score: `${pct}%`, full: i18n('panel.msg.expected_score', 'Expected score for White: {pct}%', {pct})})
+        : () => score_answer(score, depth));
     render_wdl(l0);
     render_alt_lines();
 
@@ -2582,6 +2594,8 @@ function render_alt_lines() {
         return;
     }
     panel.style.display = '';
+    // the room of all lines from the first one on: they come in one by one, and what is under them would walk down
+    panel.style.minHeight = `${Math.min(config.multiple_lines, config.compact ? 3 : 10) * 21}px`;
     const rows = [];
     for (let i = 0; i < config.multiple_lines; i++) {
         const line = last_eval.lines?.[i];
@@ -2596,12 +2610,9 @@ function render_alt_lines() {
             `<span class="alt-moves">${esc_html(head)}</span>` +
             (cont ? ` <span class="alt-cont">${esc_html(cont)}</span>` : '') + `</div>`);
     }
-    // say whether the column is an eval or a probability
-    const human = (last_eval.lines || []).some(l => l && l.maiaprob != null);
-    const head = rows.length
-        ? `<div class="alt-head">${human ? i18n('panel.col_prob', 'Probability') : i18n('panel.col_eval', 'Eval')}</div>`
-        : '';
-    set_html(panel, head + rows.join(''));
+    // +0.17 says what it is; 38.2% could be anything, so a human model's column has a heading
+    const human = rows.length && (last_eval.lines || []).some(l => l && l.maiaprob != null);
+    set_html(panel, (human ? `<div class="alt-head">${i18n('panel.col_prob', 'Probability')}</div>` : '') + rows.join(''));
 }
 
 // Fairy ignores an unknown UCI_Variant and answers standard chess: say so in the status line. The
@@ -2750,14 +2761,16 @@ function on_search_bestmove(message) {
 }
 
 // The score of an analysis that ran out of time stands still, which looks like a stuck engine: say why where the
-// speed stood. (A one-pass net never uses its time.)
+// speed stood; the tooltip names the limit. (A one-pass net never uses its time.)
 let limit_said = false;   // ...until the next position: the first speed of a search comes late, and this is not its
 function say_limit_reached() {
     if (!open_search || is_one_pass() || config.analysis_limit_mode !== 'time') return;
     const ms = analysisLimit('time', analysis_limit_position());
     if (ms == null || Date.now() - search_start < ms) return;
     limit_said = true;
-    set_text(PANEL_ROOT.getElementById('nps'), i18n('panel.msg.analysis_stopped', 'Stopped after {time} (Analysis Limit)', {time: `${ms / 1000}s`}));
+    const time = `${ms / 1000}s`;
+    set_text(PANEL_ROOT.getElementById('nps'), i18n('panel.msg.analysis_stopped', 'Stopped after {time}', {time}),
+        `${i18n('set.analysis_limit', 'Analysis Limit')}: ${time}`);
 }
 
 // One `info depth` frame as a line: UCI fields by name, the score White-relative (`side` is the side to
@@ -4244,12 +4257,12 @@ function show_puzzle_answer(uci) {
         // Hand & Brain names the piece, on our turn only, as on_engine_best_move does
         const piece = {P: 'Pawn', R: 'Rook', N: 'Knight', B: 'Bishop', Q: 'Queen', K: 'King'}[
             our_turn_now() ? board.position()[uci.slice(0, 2)]?.[1] : ''];
-        update_best_move(() => piece ? i18n(`piece.${piece.toLowerCase()}`, piece) : '');
+        update_best_move(() => piece ? move_answer(i18n(`piece.${piece.toLowerCase()}`, piece)) : '');
     } else {
-        update_best_move(() => i18n('panel.msg.puzzle_solution', 'Puzzle solution: {move}', {move: notate(fen, uci)}));
+        update_best_move(() => move_answer(notate(fen, uci), i18n('panel.msg.puzzle_solution', 'Puzzle solution: {move}', {move: notate(fen, uci)})));
     }
     // nothing searched this position: say there is no score (the line above says where the move came from)
-    update_evaluation(() => i18n('panel.msg.no_eval', 'No evaluation - the answer was known'));
+    update_evaluation(() => ({score: '-', full: i18n('panel.msg.no_eval', 'No evaluation - the answer was known')}));
     last_eval.lines = [];        // no stale line to redraw
     draw_eval_bar_unevaluated(); // no stale bar
     // No stale WDL or NPS either: only the engine's info handler writes them, and NPS deliberately sticks
@@ -4726,16 +4739,20 @@ function send_wasm_go({our_turn, movetime, depth_ceiling}) {
 // A string, or a builder that formats it in the loaded language (apply_language re-runs it).
 let last_eval_string = null;
 
-// Both readings on one line, each named (`Score: 2.31 at depth 24 / Tablebase: winning, DTZ 27`): an
-// estimate and a result, side by side. With no tablebase answer the engine's number stands.
+// The score beside the move, or the text of a finished game. A tablebase verdict is a result and no estimate, so it
+// has a line of its own; Tablebase Display says whether the engine's number stands beside it.
 function update_evaluation(eval_src) {
     if (eval_src != null) last_eval_string = eval_src;
-    const eval_string = readout_text(eval_src);
-    if (eval_string != null && config.computer_evaluation) {
-        const tb = tb_show_tb() ? tablebase_label() : '';
-        const engine = tb_show_engine() ? eval_string : '';
-        set_html(PANEL_ROOT.getElementById('evaluation'), [engine, tb].filter(Boolean).join(' / ') || eval_string);
-    }
+    const said = readout_text(eval_src);
+    if (said == null || !config.computer_evaluation) return;
+    const {score, full, depth} = said.score != null ? said : {score: said, full: said};
+    const tb = tb_show_tb() ? tablebase_label() : '', engine = !tb || tb_show_engine();
+    paint_evaluation(engine ? score : '', full, engine && depth != null ? i18n('an.meta_depth', 'depth {depth}', {depth}) : '', tb);
+}
+function paint_evaluation(score, full, depth, tb) {
+    set_text(PANEL_ROOT.getElementById('evaluation'), score, full === score ? '' : full);
+    set_text(PANEL_ROOT.getElementById('depth'), depth);
+    set_text(PANEL_ROOT.getElementById('tb-line'), tb);
 }
 
 // --- Why this move: names only motifs the position itself establishes (fork, promotion, a capture that
@@ -4947,16 +4964,14 @@ function move_confidence_label() {
     }
 }
 
-// The tablebase verdict and the confidence gap get their OWN line: appended to the move text, the
-// nowrap 378px column clipped them mid-word. tablebase_label() sits on the evaluation line instead.
+// What else is known about the move, on a line under the board.
 function readout_extras() {
-    const extra = [puzzle_label(), move_confidence_label(), human_reply_label(),
+    return [puzzle_label(), move_confidence_label(), human_reply_label(),
                    second_opinion_label(), human_error_label(), opp_prep_label(), player_book_label(), safety_net_label(),
                    session_stats_label()].filter(Boolean).join(' · ');
-    return extra ? `<span class="line1-extra">${extra}</span>` : '';
 }
 
-// line1: the readout HTML, or a builder of it; a builder is re-run on a language change (apply_language).
+// line1: a move_answer or a message's HTML, or a builder of one; a builder is re-run on a language change (apply_language).
 // null keeps the readout and repaints its extras: a label whose answer landed after the last engine line.
 function update_best_move(line1) {
     if (line1 != null) last_best_move_line = line1;
@@ -4986,12 +5001,18 @@ function hold_idle_reason(text, ms = IDLE_HOLD_MS) {
     set_idle_reason(text);
     idle_hold_until = Date.now() + ms;
 }
-let last_best_move_line = null; // the readout (or its builder) without the tablebase suffix, so it can be re-rendered
+let last_best_move_line = null; // the readout or its builder, so it can be painted again
 
-// the tablebase answer arrives after the readout is drawn, so re-render with the verdict appended
 function update_best_move_suffix() {
     if (last_best_move_line == null) return;
-    set_html(PANEL_ROOT.getElementById('chess_line_1'), readout_text(last_best_move_line) + readout_extras());
+    const said = readout_text(last_best_move_line), is_move = said.move != null;
+    const el = PANEL_ROOT.getElementById('chess_line_1');
+    set_html(el, is_move ? esc_html(said.move) + (said.note ? `<small>${esc_html(said.note)}</small>` : '') : said);
+    if (el) {
+        el.classList.toggle('ans-text', !is_move);
+        if (el.title !== (said.full ?? '')) el.title = said.full ?? '';
+    }
+    set_html(PANEL_ROOT.getElementById('extras'), readout_extras());
 }
 
 // navigator.clipboard needs a secure context and focus; the execCommand fallback covers the rest.
@@ -6513,7 +6534,7 @@ function apply_live_config_key(key, value) {
     // update_evaluation writes only while the row is on, so switching it off empties it here
     if (key === 'computer_evaluation') {
         if (value) update_evaluation(last_eval_string);
-        else set_html(PANEL_ROOT.getElementById('evaluation'), '');
+        else paint_evaluation('', '', '', '');
     }
     if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
         draw_moves(); update_best_move(null);
@@ -7081,18 +7102,15 @@ const {request_second_opinion, second_opinion_rating_changed, second_opinion_lab
 // judgement, not a measurement: past early-iteration swings, shown within seconds on 20 lines.
 const HUMAN_ERROR_MIN_DEPTH = 12;
 const HUMAN_ERROR_COLOR = '#a0522d';   // sienna: in no LINE_COLORS, forced, book, threat or refutation family
-// `hex` mixed toward `toward` in 5% steps until it reads at 4.5:1 on `bg`. `alpha` is the opacity the
-// text is drawn at (a parent's opacity blends it into `bg`, so it must be judged as seen).
-function readable_hex(hex, bg, toward, alpha = 1) {
-    const blend = (x, y, f) => '#' + [1, 3, 5].map(i => {
-        const a = parseInt(x.slice(i, i + 2), 16), b = parseInt(y.slice(i, i + 2), 16);
+// `hex` mixed toward `toward` in 5% steps until it reads at 4.5:1 on `bg`.
+function readable_hex(hex, bg, toward) {
+    const mix = (f) => '#' + [1, 3, 5].map(i => {
+        const a = parseInt(hex.slice(i, i + 2), 16), b = parseInt(toward.slice(i, i + 2), 16);
         return Math.round(a + (b - a) * f).toString(16).padStart(2, '0');
     }).join('');
-    const mix = (f) => blend(hex, toward, f);
-    for (let k = 0; k < 20; k++) if (contrast_hex(blend(bg, mix(k / 20), alpha), bg) >= 4.5) return mix(k / 20);
+    for (let k = 0; k < 20; k++) if (contrast_hex(mix(k / 20), bg) >= 4.5) return mix(k / 20);
     return toward;
 }
-const READOUT_EXTRA_OPACITY = 0.75;     // popup.css .line1-extra: KEEP IN STEP
 let human_error_state = {fen: '', pick: null, done: false, basis: ''};
 
 // A Maia option is on (Human-Like Mistakes by default), so its net is loaded; this option never asks for
@@ -7166,11 +7184,10 @@ function human_error_label() {
     const text = i18n('panel.msg.human_error', 'Human error: {move} {loss} ({kind})',
         {move: notate(last_eval.fen, p.move) + mark, loss,
          kind: i18n('panel.human_error.' + name, name)});
-    // The arrow's hue, shaded per theme: raw sienna under .line1-extra's opacity read
-    // 2.3:1 on the dark panel and 3.1:1 on the light one, the colour-blind indigo 1.3:1 on dark.
+    // the arrow's hue, shaded per theme: raw sienna reads at 3.3:1 on the dark panel, the colour-blind indigo at 1.5:1
     const c = user_color('arrow_color_human_error', HUMAN_ERROR_COLOR);
-    return `<span class="human-error" style="--he-light:${readable_hex(c, '#f0f0f0', '#000000', READOUT_EXTRA_OPACITY)};`
-        + `--he-dark:${readable_hex(c, '#16171b', '#ffffff', READOUT_EXTRA_OPACITY)}">${text}</span>`;
+    return `<span class="human-error" style="--he-light:${readable_hex(c, '#ffffff', '#000000')};`
+        + `--he-dark:${readable_hex(c, '#16171b', '#ffffff')}">${text}</span>`;
 }
 
 function human_reply_label() {

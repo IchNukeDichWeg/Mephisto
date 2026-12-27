@@ -337,9 +337,9 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
         ['movetime 30000', 'movetime 30000', 'infinite', 'infinite', 'infinite', 'infinite', 'infinite', 'movetime 300']);
     eq('LIMIT: ...and a stored value counts for all of them, No Limit too', [look({analysis_limit: 61}), look({analysis_limit: 5}), look({analysis_limit: 5, autoplay: true, ponder: true}, false), look({analysis_limit: 5, manual_mode: true}), look({analysis_limit: 22, analysis_limit_mode: 'depth'})],
         ['infinite', 'movetime 5000', 'movetime 5000', 'movetime 5000', 'depth 22']);
-    const said = (config, ms, over = {}) => { const nps = {textContent: '700 NPS'}, st = {log: [], config: {engine: 'stockfish-19-nnue', autoplay: false, analysis_limit_mode: 'time', analysis_limit: null, ...config}, MephistoConfig: {engineDefaults}, open_search: {}, is_one_pass: () => false, limit_said: false, search_start: 0, Date: {now: () => ms}, i18n: (k, d, v) => d.replace('{time}', v.time), set_text: (el, t) => { el.textContent = t; }, PANEL_ROOT: {getElementById: () => nps}, ...over}; world(['say_limit_reached', ...GO.slice(3)], st).say_limit_reached(); return nps.textContent; };
+    const said = (config, ms, over = {}) => { const nps = {textContent: '700 NPS'}, st = {log: [], config: {engine: 'stockfish-19-nnue', autoplay: false, analysis_limit_mode: 'time', analysis_limit: null, ...config}, MephistoConfig: {engineDefaults}, open_search: {}, is_one_pass: () => false, limit_said: false, search_start: 0, Date: {now: () => ms}, i18n: (k, d, v) => d.replace('{time}', v?.time), set_text: (el, t, title) => { el.textContent = t; el.title = title; }, PANEL_ROOT: {getElementById: () => nps}, ...over}; world(['say_limit_reached', ...GO.slice(3)], st).say_limit_reached(); return nps.title ? `${nps.textContent} (${nps.title})` : nps.textContent; };
     eq('LIMIT: a search that ran out of time says so where its speed stood; one that ended by itself, or in depth, does not', [said({}, 30001), said({analysis_limit: 5}, 5000), said({}, 900), said({analysis_limit: 61}, 9e9), said({analysis_limit_mode: 'depth', analysis_limit: 5}, 9e9), said({}, 9e9, {open_search: null}), said({}, 9e9, {is_one_pass: () => true})],
-        ['Stopped after 30s (Analysis Limit)', 'Stopped after 5s (Analysis Limit)', '700 NPS', '700 NPS', '700 NPS', '700 NPS', '700 NPS']);
+        ['Stopped after 30s (Analysis Limit: 30s)', 'Stopped after 5s (Analysis Limit: 5s)', '700 NPS', '700 NPS', '700 NPS', '700 NPS', '700 NPS']);
 }
 // ---- the panel's buttons, and what Autoplay plays ----
 {
@@ -423,12 +423,12 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 // ---- the bestmove: what is shown, what is asked, when a move is played ----
 {
-    const PARTS = ['on_engine_best_move', 'our_turn_now', 'show_best_move', 'PIECE_WORD', 'piece_of_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
+    const PARTS = ['on_engine_best_move', 'our_turn_now', 'show_best_move', 'move_answer', 'PIECE_WORD', 'piece_of_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
     const play = (over = {}, best = 'e2e4', terminal = true) => {
         const st = {log: [], config: {variant: 'chess', autoplay: true, ...over.config}, turn: over.turn ?? 'w', last_pos: {startFen: 'S', moves: 'm'}, last_eval: {fen: 'P w', lines: [{score: 35}], activeLines: 0, bestmove: 'old', humanSelf: {fen: 'old'}, ...over.last_eval},
             net_retry_fen: 'N', instant_reply_fen: over.instant ?? null, i18n: (k, d, v) => k.split('.').pop() + (v?.side ?? ''), color_name: c => c, our_side: () => 'white', is_remote: () => !!over.remote, is_one_pass: () => !!over.one_pass, variant_result: (...a) => { st.asked = a; return over.vres ?? null; },
             move_possible_here: (f, m) => m !== 'zz', tablebase_pick: () => over.tb ?? null, board: {position: () => START}, to_play_best: (s, m) => `${s} plays ${m}`, esc_html: x => x, notate: (f, m) => 'N' + m, console: {log() {}, warn() {}}, bgTrace() {}, JSON};
-        st.update_best_move = t => st.log.push('says ' + (typeof t === 'function' ? t() : t)); st.update_evaluation = t => st.log.push('eval ' + (typeof t === 'function' ? t() : t));
+        st.update_best_move = t => { const r = typeof t === 'function' ? t() : t; st.log.push('says ' + (r.full ?? r)); }; st.update_evaluation = t => st.log.push('eval ' + (typeof t === 'function' ? t() : t));
         world(PARTS, st).on_engine_best_move(best, 'threat', terminal); return st; };
     const DONE = ['render_move_reason e2e4', 'draw_moves', 'note_engine_healthy', 'toggle_calculating false'], ASK = ['request_threat_human P w e2e4', 'request_second_opinion P w e2e4', 'request_safety_net_human P w'];
     const A = play();

@@ -122,10 +122,7 @@ function render_alt_lines_4pc(lines, flip) {
             `<span class="alt-moves">${head}</span>` +
             (cont ? ` <span class="alt-cont">${cont}</span>` : '') + `</div>`);
     }
-    // the same column header as the two-player list: the compact #alt-lines height (77 px) is the
-    // header plus three rows, so without it the top 14 px of a fourth row showed
-    const head = rows.length ? `<div class="alt-head">${i18n('panel.col_eval', 'Eval')}</div>` : '';
-    popup.set_html(panel, head + rows.join(''));
+    popup.set_html(panel, rows.join(''));
 }
 
 // Tetrarch's signed mate count, already flipped to your team when `yourTeam` (Teams, your seat known),
@@ -275,15 +272,14 @@ function on_new_pos_4pc(payload) {
 // The readout, from a streamed frame or the final line: the score flipped to your team.
 function fourpc_show_eval(pos, line, depth) {
     const {mate, score} = line;
-    if ('mate' in line) update_evaluation(() => fourpc_mate_text(pos.flip * mate, pos.yourTeam, pos.seatName));
+    if ('mate' in line) update_evaluation(() => popup.mate_answer(pos.flip * mate, fourpc_mate_text(pos.flip * mate, pos.yourTeam, pos.seatName)));
     else if (Number.isFinite(score) && Number.isFinite(depth)) {
-        update_evaluation(() => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
-            {score: pawns_text(pos.flip * score), depth}));
+        update_evaluation(() => popup.score_answer(pos.flip * score, depth));
     }
 }
 function fourpc_show_best(pos, move) {
-    update_best_move(() => i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
-        {seat: pos.seatName, move: esc_html(move)}));   // the readout is HTML
+    update_best_move(() => popup.move_answer(move,
+        i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}', {seat: pos.seatName, move})));
 }
 
 // A finished search: the readout, the bar, the arrows and the list, and on our turn the move under Autoplay.
