@@ -16,7 +16,7 @@ function source(file, root = ROOT) {
 }
 
 // The files of each part, in load order. A file split out of one of them is added to its list here.
-const CONTENT_FILES = ['src/scripts/game-end.js', 'src/scripts/four-player-board.js', 'src/scripts/page-captures.js', 'src/scripts/board-overlay.js', 'src/scripts/clocks.js', 'src/scripts/start-positions.js', 'src/scripts/variants-board.js', 'src/scripts/move-list.js', 'src/scripts/board-readers.js', 'src/scripts/opponent.js', 'src/scripts/puzzle-next.js', 'src/scripts/content-script.js'];
+const CONTENT_FILES = ['src/scripts/game-end.js', 'src/scripts/four-player-board.js', 'src/scripts/page-captures.js', 'src/scripts/board-overlay.js', 'src/scripts/clocks.js', 'src/scripts/start-positions.js', 'src/scripts/variants-board.js', 'src/scripts/move-list.js', 'src/scripts/board-readers.js', 'src/scripts/opponent.js', 'src/scripts/puzzle-next.js', 'src/scripts/clicks.js', 'src/scripts/content-script.js'];
 const WORKER_FILES = ['src/scripts/background-script.js', 'src/scripts/ccr-client.js'];
 const REVIEW_FILES = ['src/options/util/page.js', 'src/options/pages/review/review-util.js', 'src/options/pages/review/review-export.js', 'src/options/pages/review/review-strength.js',
     'src/options/pages/review/review.js'];
