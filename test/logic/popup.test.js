@@ -4596,7 +4596,7 @@ print(json.dumps(r))`;
             var pending_stops = 0, one_pass_owed = 0, search_active = false, stop_charged_at = 0, remote_gen = 0, native_inflight = null;
             var search_threads_set = null, search_multipv_set = null, remote_multipv_set = null, engine_loading_since = 0, last_go = '', engine_net_seen = '';
             var last_eval = {fen: ''}, last_pos = {startFen: null, moves: ''}, setup_fen = null, analysed_push_key = null;
-            var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = '7', openEngine = () => ({}), hear_engine = () => {}, close_engine_port = () => {}, engine_port;
+            var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = '7', openEngine = () => ({}), hear_engine = () => {}, close_engine_port = () => {}, maia2_dispose = () => {}, engine_port;
             var is_remote = () => false, effective_multipv = () => 1, send_elo_options = () => {}, wasm_hash_mb = () => 64, search_hash_set = null, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
             + declSrc(psrc, 'WASM_ENGINES') + sl('let engine_start = 0;', 'function send_engine_uci(')
             + sl('function send_engine_uci(', '// The WASM heap is capped') + sl('function abandon_search()', 'function remote_result_gate(') + `
