@@ -34,7 +34,7 @@ function boot(stored = {}) {
         vm.runInContext(read(f), c, {filename: f});
     const {body} = moduleBody(generalSource());
     vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/rows.js'))}\nbuildRows(document);\n})();`, c, {filename: 'rows.js'});
-    vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/limits.js'))}\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
+    vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/limits.js'))}\n${strip(read('src/options/util/contents.js'))}\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
         c, {filename: 'general.js'});
     return {P, win, c, chrome, warned, store};
 }
@@ -65,6 +65,8 @@ function boot(stored = {}) {
         eq(`SETTINGS-WIRE: ${view}: + on Off switches it on with the number it had`, [+off, stored(toggle), +box.value, +stored(number)], [0, true, ...Array(2).fill(+box.max - 3 * (+box.step || 1))]);
     }
     // What else on the page each setting moves when it is changed: +row shown, -row hidden, or an element's new value or text
+    // where a row stands on the page is not looked at here
+    const anyOrder = (o) => Object.fromEntries(Object.entries(o).sort().map(([k, v]) => [k, v.split(/, (?=[+-]|\w+(?: set-\w+)?: )/).sort().join(', ')]));
     const moves = async (stored, only) => {
         const {P, c} = boot(stored), moved = {}, elems = {};
         await c.__page.onInit(); await new Promise(r => setImmediate(r));
@@ -83,7 +85,7 @@ function boot(stored = {}) {
         }
         return moved;
     };
-    eq('SETTINGS-WIRE: a changed setting shows its rows and moves its combined select and readout', await moves({}), {
+    eq('SETTINGS-WIRE: a changed setting shows its rows and moves its combined select and readout', anyOrder(await moves({})), anyOrder({
         engine: 'memory_range set-val: 512, analysis_limit_range set-val: No Limit', arrow_labels: 'arrow_label_view: both, +arrow_eval_side_row', user_arrow_evals: '+arrow_eval_side_row, +user_arrow_replies_row',
         user_arrow_replies: 'user_arrow_replies_input set-unit: ', arrow_rank: 'arrow_label_view: none', forced_lines: 'forced_lines_input set-unit: ',
         pv_walk: 'pv_walk_view: 5, pv_walk_checkbox set-unit: ', live_classify: 'class_where_view: panel, +live_classify_which_row',
@@ -100,21 +102,21 @@ function boot(stored = {}) {
         explorer: 'opening_book_view: show, +explorer_db_row', book_play: 'opening_book_view: play, +explorer_db_row', help_mode: 'moves_view: help',
         humanize_target_acc: 'humanize_model_view: target, +humanize_target_row', humanize_match: 'humanize_model_view: custom, +humanize_custom_block',
         clock_mode: 'clock_pacing_view: budget', mirror_mode: 'clock_pacing_view: mirror, +mirror_ratio_row', manual_mode: 'moves_view: manual',
-        puzzle_mode: '+puzzle_auto_next_row', puzzle_capture: 'puzzle_source_view: page'});
-    eq('SETTINGS-WIRE: ...and so do those that count only beside another setting, and the limits a small machine has', await moves({safety_net: 'true', threat_analysis: 'true', puzzle_capture: 'true',
+        puzzle_mode: '+puzzle_auto_next_row', puzzle_capture: 'puzzle_source_view: page'}));
+    eq('SETTINGS-WIRE: ...and so do those that count only beside another setting, and the limits a small machine has', anyOrder(await moves({safety_net: 'true', threat_analysis: 'true', puzzle_capture: 'true',
         pv_walk: 'true', auto_resign: 'true', time_trouble: 'true', analysis_limit: '"20"', threads: '"8"', memory: '"512"'},
-        ['safety_net_mode', 'threat_human', 'puzzle_capture_cdp', 'pv_walk_limit', 'auto_resign_cp', 'time_trouble_at', 'analysis_limit_mode', 'threads', 'memory']), {
+        ['safety_net_mode', 'threat_human', 'puzzle_capture_cdp', 'pv_walk_limit', 'auto_resign_cp', 'time_trouble_at', 'analysis_limit_mode', 'threads', 'memory'])), anyOrder({
         safety_net_mode: 'safety_net_view: live', threat_human: 'threat_view: human', puzzle_capture_cdp: 'puzzle_source_view: cdp', pv_walk_limit: 'pv_walk_view: 6',
         auto_resign_cp: 'auto_resign_view: 1000', time_trouble_at: 'time_trouble_view: 35', analysis_limit_mode: 'analysis_limit_range set-val: Depth 20',
         threads: 'threads_range set-val: 9, set_limits_warn: This machine has 8 cores - 9 threads will fight each other and search slower, not faster.',
-        memory: 'set_limits_warn: This machine reports 1 GB of memory - a 544 MB hash will push it into swapping., memory_range set-val: 544'});
+        memory: 'set_limits_warn: This machine reports 1 GB of memory - a 544 MB hash will push it into swapping., memory_range set-val: 544'}));
     // The controls that store nothing under their own name: their listeners are counted, so a dropped binding or a doubled one
     // shows. The tablebase download's two selects have none: the Download button reads them.
     const map = listenerMap(B.P), registered = new Set(Object.values(settings).map(e => e.id)), READ_ONLY = ['tb_download_men', 'tb_download_kind'];
     const controls = B.P.all.filter(e => e.id && ['button', 'select', 'input', 'textarea'].includes(e.tag)).map(e => e.id);
     eq('SETTINGS-WIRE: every other button, select and box of the page has a listener, bar the ones only read', controls.filter(id => !registered.has(id) && !map[id] && !READ_ONLY.includes(id)), []);
     eq('SETTINGS-WIRE: ...and the read-only ones still exist and have none', READ_ONLY.filter(id => !controls.includes(id) || map[id]), []);
-    eq('SETTINGS-WIRE: ...as many as it needs', Object.fromEntries(Object.entries(map).filter(([id]) => !registered.has(id) && !id.startsWith('set_help_'))), {
+    eq('SETTINGS-WIRE: ...as many as it needs', anyOrder(Object.fromEntries(Object.entries(map).filter(([id]) => !registered.has(id) && !id.startsWith('set_help_')))), anyOrder({
         // "Changed only" listens where every control's events pass
         form_container: 'input:1 change:1 click:1 keyup:1', settings_filter: 'input:1', settings_changed: 'click:1', ui_mode_select: 'change:1',
         panel_detail_view: 'change:1', threat_view: 'change:1', safety_net_view: 'change:1', class_where_view: 'change:1', arrow_label_view: 'change:1',
@@ -127,7 +129,7 @@ function boot(stored = {}) {
         humanize_inaccuracy_mixnum: 'change:1', humanize_cp_inaccuracy_num: 'change:1', humanize_mistake_mixnum: 'change:1', humanize_cp_mistake_num: 'change:1',
         humanize_blunder_mixnum: 'change:1', humanize_cp_blunder_num: 'change:1', hotkey_macro_add_btn: 'click:1', hotkey_reset_btn: 'click:1', copy_diag_btn: 'click:1',
         auto_update_checkbox: 'change:1', update_check_btn: 'click:1', update_folder_btn: 'click:1', update_install_btn: 'click:1', update_rollback_btn: 'click:1',
-        update_resume_btn: 'click:1', reset_btn: 'click:1', export_btn: 'click:1', import_btn: 'click:1', import_file: 'change:1'});
+        update_resume_btn: 'click:1', reset_btn: 'click:1', export_btn: 'click:1', import_btn: 'click:1', import_file: 'change:1'}));
     // the controls with no id, counted by kind: the -/+ steppers (a stepper of an Off-able row has a second
     // handler from bindOffStepper) and the Advanced folds' buttons
     const anon = {};
@@ -135,7 +137,7 @@ function boot(stored = {}) {
         const k = e.tag + '.' + [...e.classes].join('.') + ' ' + Object.entries(e.L).filter(([, l]) => l.length).map(([t, l]) => t + ':' + l.length).join(' ');
         anon[k] = (anon[k] || 0) + 1;
     }
-    eq('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button. click:1': 29, 'button.set-adv-btn click:1': 9, 'button.set-step-btn click:1': 39, 'button.set-step-btn click:2': 3, 'select.set-custom-pick change:1': 2});
+    eq('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button. click:1': 29, 'button.set-adv-btn click:1': 4, 'button.set-step-btn click:1': 39, 'button.set-step-btn click:2': 3, 'select.set-custom-pick change:1': 2});
     eq('SETTINGS-WIRE: the storage line says what this profile uses', B.P.byId.storage_row.textContent.startsWith('Storage: 2.5'), true);
     eq('SETTINGS-WIRE: the page-level hooks: the hotkey recorder\'s keydown, once', [Object.keys(B.P.L).map(k => k + ':' + B.P.L[k].length), Object.keys(B.win.L)], [['keydown:1'], []]);
     const heard = () => [B.P.L.keydown.length, B.chrome.storage.onChanged.count()], before = heard();
@@ -279,8 +281,8 @@ function boot(stored = {}) {
     ok('IDEA-12: the switch off, no Reset is drawn', p.buttons().length === 0 && before > 60, p.buttons().length);
     p.press();
     const rows = p.shown();
-    eq('IDEA-12: on, the changed rows and no others: a combined select, the chips, the Humanize table, one hotkey, a macro', [rows, p.label()],
-        [['multiple_lines_range', 'threat_row', 'live_classify_row', 'live_classify_which_row', 'lichess_token_input', 'humanize_model_row', 'humanize-mix', 'Toggle Autoplay', 'Macro 1'], 'Changed only (9)']);
+    eq('IDEA-12: on, the changed rows and no others: a combined select, the chips, the Humanize table, one hotkey, a macro', [rows.sort(), p.label()],
+        [['multiple_lines_range', 'threat_row', 'live_classify_row', 'live_classify_which_row', 'lichess_token_input', 'humanize_model_row', 'humanize-mix', 'Toggle Autoplay', 'Macro 1'].sort(), 'Changed only (9)']);
     eq('IDEA-12: a changed setting whose row another setting hides (a Grind limit with Grind Mode off) is neither shown nor counted', [p.pg.changedRows('.set-row, .set-key, .set-mix').size, rows.includes('grind_max_games_row')], [10, false]);
     eq('IDEA-12: a Reset on each, but not on what the user supplied (the token) nor on a key', [p.buttons().length, !!p.resetIn('lichess_token_input'), !!p.resetIn('threat_row')], [7, false, true]);
     p.$('settings_filter').value = 'threat'; p.$('settings_filter').fire('input');

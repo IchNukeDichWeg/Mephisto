@@ -48,7 +48,8 @@ export function onContentsClick(e) {
     if (!a) return;
     e.preventDefault();
     const id = idOf(a);
-    if (openSection(id)) return scrollTo(0, 0);
+    // while the search shows matches of every section, an entry goes to its own
+    if (openSection(id) && !document.querySelector('.filtering')) return scrollTo(0, 0);
     document.getElementById(id)?.scrollIntoView();
     clickedAt = scrollY;
     mark(id);

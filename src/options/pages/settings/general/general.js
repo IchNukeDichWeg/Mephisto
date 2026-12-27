@@ -1,5 +1,6 @@
 import {SettingsPage} from "../../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../../util/limits.js";
+import {openSection} from "../../../util/contents.js";
 
 // What a move losing `lossCp` from an equal position is worth, with lila's WinPercent.scala (PR #11148)
 // and AccuracyPercent.scala: 110cp = 10% win-drop, 230cp = 20%, 377cp = 30%, where the defaults sit.
@@ -1582,7 +1583,7 @@ class GeneralSettings extends SettingsPage {
             };
             const got = await (navigator.locks ? navigator.locks.request('mephisto-update-flags', take) : take());
             if (got.mephisto_focus_updates || got.mephisto_autostart_update) {
-                document.getElementById('updates')?.scrollIntoView({block: 'center'});
+                openSection('updates');
             }
             if (!got.mephisto_autostart_update) return;
             const at = got.mephisto_autostart_update;

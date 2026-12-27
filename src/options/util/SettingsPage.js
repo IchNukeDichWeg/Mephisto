@@ -240,6 +240,7 @@ export class SettingsPage {
         };
         const apply = () => {
             const q = box.value.trim().toLowerCase(), changedOnly = isOnly(), active = !!q || changedOnly;
+            document.getElementById('form_container')?.classList.toggle('filtering', active);   // every section, not only the open one
             const headHit = new Set();
             if (q) for (const sec of document.querySelectorAll('.set-sec')) {
                 const h = sec.querySelector('.set-h');
@@ -279,8 +280,9 @@ export class SettingsPage {
                 : MephistoI18n.t('set.changed_none', 'Every setting shown on this page is at its default.');
             if (none) none.hidden = !active || [...document.querySelectorAll(ROWS)].some(r => seen(r) && !r.closest?.('.filter-hidden'));
             for (const a of document.getElementById('toc')?.querySelectorAll?.('a[href^="#"]') || []) {
-                const sec = document.getElementById(a.getAttribute('href').slice(1));
-                (a.closest('li') || a).classList.toggle('filter-hidden', !!sec?.classList.contains('filter-hidden'));
+                const id = a.getAttribute('href').slice(1);
+                const secs = [...document.querySelectorAll('.set-sec')].filter(s => (s.getAttribute?.('data-tab') || s.getAttribute?.('id')) === id);
+                (a.closest('li') || a).classList.toggle('filter-hidden', secs.length > 0 && secs.every(s => s.classList.contains('filter-hidden')));
             }
             mo?.takeRecords(); // the folds just written are this filter's own, not the page's
         };
@@ -293,7 +295,7 @@ export class SettingsPage {
             apply();
         });
         // whatever a person does to a control ends in one of these, after its own handlers ran
-        for (const type of ['input', 'change', 'click', 'keyup']) if (only) box.closest('.set-page')?.addEventListener(type, (e) => { if (e.target !== box) changed(); });
+        for (const type of ['input', 'change', 'click', 'keyup']) if (only) document.getElementById('form_container')?.addEventListener(type, (e) => { if (e.target !== box) changed(); });
         this.refreshChanged = changed;
         // The folds are a snapshot: a row the page later un-hides re-runs the filter while it is in use.
         if (typeof MutationObserver === 'function') {

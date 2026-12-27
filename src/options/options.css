@@ -275,7 +275,10 @@ button.set-btn-go { border-color: var(--mp-go); background: var(--mp-go); color:
 button.set-btn-go:hover { background: var(--mp-go); color: var(--mp-go-text); filter: brightness(1.1); }
 button.set-btn:disabled { opacity: .5; cursor: default; }
 .set-btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
-.set-btnrow-end { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--mp-line); }
+.set-row.set-btnrow { min-height: 0; padding: 0; border-bottom: 0; }   /* a row for the search only */
+/* what cannot be undone stands apart from the buttons beside it */
+button.set-btn-bad { margin-inline-start: auto; color: var(--mp-bad); }
+button.set-btn-bad:hover { border-color: var(--mp-bad); color: var(--mp-bad); }
 
 table.set-mix { width: 100%; border-collapse: collapse; margin: 6px 0 0; font-size: var(--fs-m); }
 table.set-mix th {

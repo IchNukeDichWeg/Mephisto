@@ -38,6 +38,13 @@ const toc = (...ids) => `<ul id="toc">${ids.map(i => `<li><a href="#${i}">${i}</
     eq('...a block that no longer exists falls back to the first', gone.shown(), ['basics']);
     ok('...and opening one the page does not have says so', gone.c.openSection('nothing') === false && gone.shown().join() === 'basics');
 }
+// ---- while the search shows matches of every block, an entry goes to its own ----
+{
+    const p = page('<div class="set-page filtering">' + toc('basics', 'timing') + '<section id="basics" data-tab="basics"></section><section id="timing" data-tab="timing"></section></div>',
+        {tops: {basics: 0, timing: 700}, height: 2000});
+    p.click('timing');
+    eq('contents: an entry clicked during a search goes to its place among the matches', [p.c.scrollY, p.marked()], [700, ['#timing']]);
+}
 // ---- a long page: the section being read is marked ----
 {
     const ids = ['game', 'report', 'mistakes', 'strength'];

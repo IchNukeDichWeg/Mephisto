@@ -2530,8 +2530,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && fs.readdirSync(ROOT + '/src/i18n/locales').every(f => !('panel.tip.copy_diagnostics' in JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')))));
     ok('SIMP-DIAG: the hotkey still copies the report from the panel (copy_diagnostics) and its row stays rebindable',
        /if \(action === 'copy_diagnostics'\) \{[\s\S]*?copy_diagnostics\(/.test(pj) && /copy_diagnostics: 'd'/.test(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8')));
-    ok('SIMP-DIAG: the settings page keeps its Copy Diagnostics button, bound, outside the Advanced block', /id="copy_diag_btn"/.test(gh) && /getElementById\('copy_diag_btn'\)/.test(gj)
-       && gh.indexOf('id="copy_diag_btn"') < gh.indexOf('<div class="set-adv-body" id="diagnostics_adv"'));
+    ok('SIMP-DIAG: the settings page keeps its Copy Diagnostics button, bound', /id="copy_diag_btn"/.test(gh) && /getElementById\('copy_diag_btn'\)/.test(gj));
 }
 // ---- SIMP-MORE: the panel's set-once rows fold behind a More button; the fold persists and the hotkeys still reach the rows ----
 {

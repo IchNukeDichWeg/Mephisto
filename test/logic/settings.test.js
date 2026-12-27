@@ -358,18 +358,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
        (gh.match(/<p data-i18n(?:-html)?="set\.note\.(?:updates|updates_permission_scope|every_update_is_undoable|updates_are_applied_in_place)"/g) || []).join() === '<p data-i18n-html="set.note.updates"'
        && fs.readdirSync(ROOT + '/src/i18n/locales').every(f => { const d = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')); return d['set.note.updates'] && !('set.note.updates_permission_scope' in d) && !('set.note.every_update_is_undoable' in d) && !('set.note.updates_are_applied_in_place' in d); }));
 }
-// ---- SIMP-ADV4: Hotkeys, Verbose Logging and the per-site puzzle database buttons sit behind their section's Advanced ----
-{
-    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const sec = (id) => { const i = gh.indexOf(`<section id="${id}"`); return gh.slice(i, gh.indexOf('</section>', i)); };
-    const inAdv = (id, needle) => { const s = sec(id), a = s.indexOf(`<div class="set-adv-body" id="${id}_adv" hidden>`); return a >= 0 && s.indexOf(needle) > a; };
-    ok('SIMP-ADV4: the Hotkeys rows, macros and reset are inside its Advanced body',
-       ['hotkey_rows', 'hotkey_macro_add_btn', 'hotkey_reset_btn', 'hotkey_macros'].every(n => inAdv('hotkeys', `id="${n}"`)) && sec('hotkeys').indexOf('<div class="set-adv"') < sec('hotkeys').indexOf('id="hotkey_rows"'));
-    ok('SIMP-ADV4: Verbose Logging is inside Diagnostics\' Advanced; Copy Diagnostics stays outside it', inAdv('diagnostics', 'id="verbose_log_checkbox"') && !inAdv('diagnostics', 'id="copy_diag_btn"'));
-    ok('SIMP-ADV4: Remove Lichess and Remove Chess.com are inside Puzzles\' Advanced; Load and Remove all stay outside, every id still present once',
-       inAdv('puzzles', 'id="puzzle_db_clear_li_btn"') && inAdv('puzzles', 'id="puzzle_db_clear_cc_btn"') && !inAdv('puzzles', 'id="puzzle_db_btn"') && !inAdv('puzzles', 'id="puzzle_db_clear_btn"')
-       && ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn'].every(n => (gh.match(new RegExp(`id="${n}"`, 'g')) || []).length === 1));
-}
 // ---- SIMP-PUZZLENEXT: the Auto-Next row shows only while Puzzle Mode is on ----
 {
     const gj = generalSource();
@@ -1383,7 +1371,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         const c = vm.createContext({Date, Object, Promise, navigator: {locks}, installs: 0,
             chrome: {storage: {local: {get: async (keys) => { await null; return Object.fromEntries(keys.filter(k => k in store).map(k => [k, store[k]])); },
                                        remove: async (keys) => { await null; for (const k of [].concat(keys)) delete store[k]; }}}},
-            document: {getElementById: () => ({scrollIntoView() {}})},
+            openSection() {},
             MephistoUpdater: {isReady: async () => true, folder: async () => ({})}, say() {}});
         vm.runInContext('var render = () => Promise.resolve(); var runInstall = () => { installs++; };\n' + ['AUTOSTART_MS', 'autostart'].map(n => declSrc(g, n)).join('\n') + '\nvar run = autostart;', c);
         return c;
@@ -1645,28 +1633,32 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     ok('SIMP-ADV: the label is translated', en['set.advanced'] === 'Advanced');
 }
-// ---- SIMP-MOVE: rows that left the Engine section sit in their own section (and Advanced where marked) ----
+// ---- the ten contents entries: what stands in each, in what order, and what is behind its Advanced ----
 {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const sec = (id) => { const i = gh.indexOf(`<section id="${id}"`); return i < 0 ? '' : gh.slice(i, gh.indexOf('</section>', i)); };
-    const adv = (id) => { const s = sec(id), i = s.indexOf('<div class="set-adv"'); return i < 0 ? '' : s.slice(i); };
-    const where = {
-        panel: ['move_notation_select', 'live_stats_checkbox', 'session_stats_checkbox', 'streamer_alert_checkbox',
-                'pv_walk_checkbox', 'forced_lines_input', 'refute_checkbox', 'user_arrow_evals_checkbox'],
-        'panel adv': ['live_classify_which', 'game_log_checkbox', 'arrow_eval_side_select', 'user_arrow_replies_input'],
-        autoplay: ['auto_resign_checkbox', 'auto_resign_cp_input', 'auto_draw_checkbox'],
-        'autoplay adv': ['premove_plies_input'],
-        timing: ['time_trouble_checkbox', 'time_trouble_at_input', 'human_times_checkbox', 'complexity_clock_checkbox'],
-        'timing adv': ['mirror_ratio_input'],
-        beyond: ['second_opinion_checkbox', 'opp_prep_checkbox', 'player_book_checkbox', 'player_book_user_input'],
-        'beyond adv': ['human_error_checkbox', 'player_book_wins_checkbox'],
-    };
-    const bad = [];
-    for (const [k, ids] of Object.entries(where)) {
-        const [s, a] = k.split(' '), body = a ? adv(s) : sec(s);
-        for (const id of ids) if (!body.includes(`id="${id}"`) || sec('engine').includes(`id="${id}"`)) bad.push(k + ':' + id);
+    const got = {};
+    for (const [, id, tab, body] of gh.matchAll(/<section id="(\w+)" class="set-sec" data-tab="(\w+)">([\s\S]*?)<\/section>/g)) {
+        const [plain, adv = ''] = body.split('<div class="set-adv-body"');
+        const controls = (part) => [...part.matchAll(/<div class="set-row[^"]*"[^>]*>[\s\S]*?\bid="(\w+?)(?:_checkbox|_select|_input|_range|_view|_row|_section)?"/g)].map(m => m[1]).join(' ');
+        (got[tab] ??= []).push([id, controls(plain), controls(adv)].filter(Boolean).join(' | '));
     }
-    ok('SIMP-MOVE: every moved row is in its new section and no longer in Engine', bad.length === 0, bad);
+    eq('LAYOUT: each contents entry shows these rows', got, {
+        basics: ['basics | engine rodent_personality fourpc_mode elo autoplay humanize maia3_elo clock_mode mirror_ratio threat_analysis explorer explorer_db tablebase ui_mode'],
+        engine: ['engine | threads memory multiple_lines search_mode analysis_limit_mode analysis_limit ponder'],
+        panel: ['panel | panel_detail move_notation hide_opponent streamer_alert live_stats session_stats | computer_evaluation material_balance square_heatmap move_reason game_log'],
+        arrows: ['arrows | safety_net safety_net_drop threat_human_elo opp_alert live_classify live_classify_which arrow_rank arrow_eval_side pv_walk forced_lines refute user_arrow_evals user_arrow_replies'],
+        autoplay: ['autoplay | premove grind_mode grind_delay grind_max_games grind_max_day grind_idle_min accept_rematch auto_resign auto_draw bot_tricks bot_trick_game | premove_plies background_play python_autoplay_backend bot_trick_delay bot_trick_pgn'],
+        beyond: ['beyond | playstyle second_opinion opp_prep player_book player_book_user | lichess_token own_book_load tb_choose tb_path human_error player_book_wins'],
+        puzzles: ['puzzles | puzzle_mode puzzle_auto_next puzzle_capture puzzle_db_btn'],
+        timing: ['timing | think_time move_time time_trouble human_times complexity_clock | drag_moves direct_moves', 'humanize | humanize_match humanize_target_acc humanize_tc_scale humanize_think_tc humanize_guards humanize_maia'],
+        hotkeys: ['hotkeys | hotkey_macro_add_btn hotkey_reset_btn'],
+        updates: ['updates | auto_update update_check_btn', 'diagnostics | verbose_log copy_diag_btn', 'backup | export_btn']});
+    eq('LAYOUT: ...and every entry leads to the section of its name', [...gh.matchAll(/<li><a data-i18n="[\w.]+" href="#(\w+)">/g)].map(m => m[1]), Object.keys(got));
+    ok('LAYOUT: no control stands twice', [...gh.matchAll(/ id="(\w+)"/g)].every((m, i, all) => all.findIndex(x => x[1] === m[1]) === i));
+}
+// ---- SIMP-MOVE: Arrow Opacity is on Appearance ----
+{
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
     const gj = generalSource();
@@ -1860,22 +1852,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     ok('GRIND-ROWS: both tips are translated',
        ['set.tip.grind_mode', 'set.tip.accept_rematch'].every(k => new Set(locs.map(l => l[k])).size === 14));
-}
-// ---- SIMP-ADV2: the niche switches of Automated play, Timing and Humanize sit behind Advanced ----
-{
-    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const where = (sec, marker) => {
-        const i = gh.indexOf(`<section id="${sec}"`), j = gh.indexOf('</section>', i), b = gh.indexOf(`<div class="set-adv-body" id="${sec}_adv" hidden>`, i), m = gh.indexOf(marker, i);
-        return (gh.split(marker).length - 1) !== 1 ? 'count' : m < 0 || m > j ? 'outside' : b > 0 && b < m ? 'advanced' : 'normal';
-    };
-    const want = {autoplay: ['id="background_play_checkbox"', 'id="python_autoplay_backend_checkbox"', 'id="bot_trick_delay_row"', 'id="bot_trick_pgn_row"'],
-                  timing: ['id="drag_moves_checkbox"'], humanize: ['id="humanize_guards_checkbox"', 'id="humanize_maia_checkbox"']};
-    const got = Object.entries(want).flatMap(([sec, ms]) => ms.map(m => [sec, m, where(sec, m)]));
-    ok('SIMP-ADV2: guards, Human-Like Mistakes, drag, background play, the python backend, bot delay and bot PGN are in their section\'s Advanced block',
-       got.every(g => g[2] === 'advanced'), got.filter(g => g[2] !== 'advanced'));
-    ok('SIMP-ADV2: ...while the choices people make every game stay out of it',
-       [['autoplay', 'id="moves_view"'], ['autoplay', 'id="grind_mode_checkbox"'], ['autoplay', 'id="grind_delay_row"'], ['autoplay', 'id="accept_rematch_checkbox"'], ['autoplay', 'id="bot_trick_game_row"'], ['timing', 'id="clock_pacing_view"'],
-        ['timing', 'id="think_time_input"'], ['humanize', 'id="humanize_model_view"'], ['humanize', 'id="humanize_think_tc_checkbox"']].every(([s, m]) => where(s, m) === 'normal'));
 }
 // ---- SIMP-SEL: one select over two switches writes the two existing keys (view only) ----
 {
@@ -4325,7 +4301,7 @@ const G7 = (() => {
        && de['set.puzzle_database'] === de['panel.puzzle_db_label'], hits(de, /Aufgabendatenbank|Rätseldatenbank|Puzzle-Datenbank/));
     ok('...de says Wertung, never Rating', hits(de, /Rating/).length === 0, hits(de, /Rating/));
     ok('...ja says パズル, never 問題', hits(ja, /問題/).length === 0, hits(ja, /問題/));
-    const keys = ['set.puzzle_solution_source', 'set.remove', 'set.puzzle_remove_one', 'set.reset_hotkeys_to_defaults', 'set.puzzle_database', 'set.load_puzzle_database'];
+    const keys = ['set.puzzle_solution_source', 'set.remove', 'set.reset_hotkeys_to_defaults', 'set.puzzle_database', 'set.load_puzzle_database'];
     const small = /^(a|an|the|and|or|to|of|in|on|for|with)$/;
     const lower = keys.filter(k => en[k].split(' ').slice(1).some(w => !small.test(w) && w[0] !== w[0].toUpperCase()));
     ok('...en Puzzles and Hotkeys labels and buttons are Title Case', lower.length === 0, lower);
@@ -4541,16 +4517,6 @@ const G7 = (() => {
     const dashed = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => /&mdash;|—/.test(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.note.the_panel_button_row_bottom']));
     ok('SHOT-GEN-LIGHT-18: the General page markup and the set-up-position note carry no em dash in any locale',
        !/&mdash;|—/.test(gh) && !dashed.length, dashed);
-}
-// ---- SHOT-GEN-LIGHT-13 / SHOT-GEN-DARK-23 (3.1.343): the Hotkeys section is not a bare Advanced bar ----
-{
-    // With every row and note behind Advanced the section showed its heading and one collapsed bar, and
-    // the nav link and Diagnostics' "rebindable under Hotkeys" led to what looked like an empty section
-    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gh.indexOf('<section id="hotkeys"'), s = gh.slice(i, gh.indexOf('</section>', i));
-    const note = s.indexOf('data-i18n-html="set.note.keyboard_shortcuts_that_work_while"'), adv = s.indexOf('<div class="set-adv"');
-    ok('SHOT-GEN-LIGHT-13: the Hotkeys intro note sits above the Advanced block, in view',
-       i > 0 && note > 0 && adv > note && s.indexOf('id="hotkey_rows"') > adv, {note, adv});
 }
 // ---- SHOT-GEN-DARK-8 / GENERALJS-VIS-10 (3.1.343): error text reaches 4.5:1 in both themes ----
 {

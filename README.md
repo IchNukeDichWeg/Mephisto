@@ -880,7 +880,7 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 `WebSocket` (whichever panel style you use), and drawing on the site's board (Help Mode, Eval Bar, Eval History, Live
 Stats, Move Classification or Evals on Your Arrows), which the open popup does under the same closed shadow root the
 floating panel uses. The popup closes when you click the board, so it is analysis only; Autoplay and Premove need the
-floating panel (**Settings → Panel → Panel Style**). While the floating panel is in use:
+floating panel (**Settings → Basics → Panel Style**). While the floating panel is in use:
 
 - **No iframe.** An iframe is counted by `window.length` and a closed shadow root cannot hide it. The panel renders in
   the page's isolated world, and the WASM engine lives in an offscreen document.
@@ -894,7 +894,7 @@ floating panel (**Settings → Panel → Panel Style**). While the floating pane
   shape is measured, not assumed: `test/cursor-oracle.mjs` records the `mousemove` stream a click emits, which is all a
   site can see. Its numbers stay in its output, because a published table of where a path peaks is a signature to match
   against.
-- **Direct Moves is the exception to all of the above** (**Settings → Timing**, off by default). It adds a page-world
+- **Direct Moves is the exception to all of the above** (**Settings → Timing and Humanize**, off by default). It adds a page-world
   script on every lichess and chess.com page. On lichess it wraps the WebSocket `send` and puts the move on the game's
   own socket; on chess.com it calls the board's own move function. The move for your own turn then arrives without a
   click or a cursor path, in about 20-30 ms on lichess. Premoves still click, and a move the site does not confirm within
@@ -968,10 +968,10 @@ middlegames, the inverse of where extra depth would change a move. *Training mor
 stopped being scraped, an engine that misbehaves, a feature you want, an idea. You don't need a diagnosis; "it stopped
 playing moves on lichess this morning" is a perfectly good issue. PRs are welcome too.
 
-**Paste a diagnostics report into the issue.** Press **D** on the page, or use **Settings → Diagnostics → Copy
+**Paste a diagnostics report into the issue.** Press **D** on the page, or use **Settings → Updates and diagnostics → Copy
 Diagnostics**. It carries the build, the engine, what was detected, whether the last move played (and why not, if it
 didn't), and the recent trace, with **no addresses, no account, no token and nothing identifying**. Turn on **Verbose
-Logging** (Settings → Diagnostics → Advanced) first and reproduce the problem, and **copy while it is broken**, because reloading to get a clean report
+Logging** (Settings → Updates and diagnostics) first and reproduce the problem, and **copy while it is broken**, because reloading to get a clean report
 throws away the state that explains the fault.
 
 **If the Windows four-player setup fails, say which stage broke**, since each has a different cause: (1) `./setup.sh`
