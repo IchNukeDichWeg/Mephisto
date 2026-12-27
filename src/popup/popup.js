@@ -1619,6 +1619,7 @@ let maia2 = null; // {level, doneFen, pending: {fen, line, timer}} -- lazily cre
 // Renew this panel's lease on the offscreen engine while the panel is open: the host can't see a vanished
 // panel, and with Autoplay's short searches it would drop the engine after five quiet minutes otherwise.
 function renew_engine_lease() {
+    if (engine_freed) return;
     try { chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'ping'}); }
     catch (e) { /* SW/offscreen gone: let the lease expire */ }
 }
@@ -1726,6 +1727,7 @@ let wasm_search_held = false;      // on_new_pos skipped a search meanwhile; ini
 
 async function initialize_engine() {
     const mine = ++engine_start;
+    engine_freed = false;
     pending_stops = 0; // a crashed/replaced engine never flushes what it owed; don't eat the new engine's first result
     one_pass_owed = 0;
     search_active = false;
@@ -5013,7 +5015,7 @@ function start_position_search(job, decided) {
         if (puzzle_in_line(fen)) draw_eval_bar_unevaluated();
     } else if (is_remote()) {
         start_remote_search(job);
-    } else if (wasm_engine_loading) {
+    } else if (wasm_engine_loading || engine_freed) {
         // a search sent now only queues behind the load and comes back as a zero-node bestmove;
         // initialize_engine drives this position once the preamble is in
         wasm_search_held = true;
@@ -5282,13 +5284,32 @@ const away_ms = () => hidden_since ? Date.now() - hidden_since : 0;
 
 // On every change of visibility and on the poll, which also sees Background Play change and the seconds pass.
 function watch_absence() {
-    hidden_since = PANEL_BOOTED && document.hidden && !config.background_play ? hidden_since || Date.now() : 0;
+    if (!PANEL_BOOTED) { hidden_since = 0; return; }   // the page listener outlives the panel
+    hidden_since = document.hidden && !config.background_play ? hidden_since || Date.now() : 0;
+    if (engine_freed) {
+        if (!hidden_since || config.autoplay) initialize_engine().catch(e => console.warn('Mephisto: engine init failed', e));
+        return;
+    }
+    if (away_ms() >= AWAY_FREE_MS && !config.autoplay && WASM_ENGINES.includes(config.engine) && !wasm_engine_loading) return free_engine();
     if (!hidden_since) {
         if (search_paused) start_wasm_search(open_search);
     } else if (away_ms() >= AWAY_PAUSE_MS && search_active && open_search && !is_remote()) {
         abandon_search();
         search_paused = true;
     }
+}
+
+// Five minutes unseen with Autoplay off: the engine goes too (780 MB down to 146 for the extension's process). It loads again when the tab is
+// back, or when Autoplay is switched on, and a search that was waiting starts anew. A finished one stays as it is read.
+const AWAY_FREE_MS = 5 * 60000;
+let engine_freed = false;
+function free_engine() {
+    const waiting = search_active || search_paused;
+    stop_current_engine();
+    dispose_threat_human();
+    ua_dispose();
+    wasm_search_held = waiting;
+    engine_freed = true;
 }
 
 function send_wasm_go({our_turn, movetime, depth_ceiling}) {

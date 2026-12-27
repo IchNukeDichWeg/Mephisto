@@ -2062,7 +2062,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // no search is sent into a WASM engine that is still loading; initialize_engine drives it after the preamble
     const init = declSrc(psrc, 'initialize_engine');
     ok('a position that arrives while the WASM engine loads is held, not searched, and the init drives it after ucinewgame/isready',
-       /\} else if \(wasm_engine_loading\) \{[\s\S]{0,600}?wasm_search_held = true;\s*\} else \{/.test(psrc)
+       /\} else if \(wasm_engine_loading \|\| engine_freed\) \{[\s\S]{0,600}?wasm_search_held = true;\s*\} else \{/.test(psrc)
        && /wasm_engine_loading = true;\s*try \{ if \(!await ensure_offscreen_engine\(config\.engine, mine\)\) return; \}\s*catch \(e\) \{ wasm_search_held = false; throw e; \}/.test(init)
        && /send_engine_uci\('isready'\);[\s\S]*const held = wasm_search_held;\s*wasm_search_held = false;\s*if \(held && last_eval\.fen\)/.test(init)); }
 { const psrc = panelSource(); const csrc = contentSource();

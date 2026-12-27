@@ -511,7 +511,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 {
     const go = (over = {}, moves = 'e2e4 e7e5') => {
         const st = {log: [], turn: 'x', limit_said: false, config: {autoplay: true, multiple_lines: 2, ...over.config}, instant_reply_fen: 'I', held_eval_line: 'H', analysed_push_key: 'OLDKEY', setup_fen: null, session_counted_fen: 'old', last_pos: 'old', humanize_roll: 'old', engine_hint_arrows: ['old'], premove_tracker: 'old', prev_ply_count: 1, premove_lines: 0,
-            puzzle_deferred: null, puzzle_defer_timer: 'T', puzzle_answered: null, puzzle_solutions: null, variant_switch_pending: false, wasm_engine_loading: false, wasm_search_held: false, search_start: 0, last_eval: {fen: 'L', bestmove: 'a2a3'}, console: {log() {}}, bgTrace() {}, Date: {now: () => 777}, clearTimeout: t => st.log.push('clearTimeout ' + t),
+            puzzle_deferred: null, puzzle_defer_timer: 'T', puzzle_answered: null, puzzle_solutions: null, variant_switch_pending: false, wasm_engine_loading: false, engine_freed: false, wasm_search_held: false, search_start: 0, last_eval: {fen: 'L', bestmove: 'a2a3'}, console: {log() {}}, bgTrace() {}, Date: {now: () => 777}, clearTimeout: t => st.log.push('clearTimeout ' + t),
             our_side: () => (over.theirs ? 'black' : 'white'), is_remote: () => !!over.remote, puzzle_misread: () => !!over.misread, puzzle_pick: () => over.pick ?? null, puzzle_move_ready: () => !!over.ready, puzzle_key: f => 'k' + f, puzzle_db_enabled: () => !!over.db, puzzle_in_line: () => !!over.in_line, show_board_result: () => over.over || null, notate: (f, m) => f + m,
             last_capture_from: (f, m) => f + '|' + m, size_search: (f, o) => ({movetime: o ? 300 : 900, depth_ceiling: 5, total: {ms: 900}}), ponder_line_count: (f, last) => (last === null ? 9 : last === 'e7e5' ? 4 : 0), effective_multipv: () => 2, ...over.state};
         // these read last_eval or the key, so they must run after both moved on
@@ -586,8 +586,8 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
         const st = {log: [], config: {engine: 'stockfish-19-nnue', threads: 1, memory: 256, compute_depth: 15, ...config}, document: {hidden: false}, PANEL_BOOTED: true, Date: {now: () => now},
             search_active: false, search_paused: false, open_search: null, hidden_since: 0, pending_stops: 0, stop_charged_at: 0, remote_gen: 0, native_inflight: null, one_pass_owed: 0,
             search_threads_set: 1, search_hash_set: 256, search_multipv_set: 1, is_one_pass: () => false, is_remote: () => false, analysis_go_args: () => null, searching_by_depth: () => false, in_time_trouble: () => false,
-            wasm_engine_loading: false, puzzle_in_line: () => false, send_engine_uci: l => { sent.push(l); }, ...over};
-        const f = world(['start_position_search', 'start_wasm_search', 'send_wasm_go', 'no_move_owed', 'abandon_search', 'watch_absence', 'AWAY_PAUSE_MS', 'away_ms'], st);
+            wasm_engine_loading: false, engine_freed: false, puzzle_in_line: () => false, send_engine_uci: l => { sent.push(l); }, ...over};
+        const f = world(['start_position_search', 'start_wasm_search', 'send_wasm_go', 'no_move_owed', 'abandon_search', 'watch_absence', 'AWAY_PAUSE_MS', 'away_ms', 'AWAY_FREE_MS', 'free_engine', 'stop_current_engine', 'renew_engine_lease', 'WASM_ENGINES'], st);
         const P = {st, f, said: () => sent.splice(0).filter(l => !/^setoption/.test(l)),
             pos: (fen, our_turn = true, decided = false) => { f.start_position_search({fen, moves: '', our_turn, movetime: 300, want_multipv: 1}, decided); return P; },
             hide: (hidden = true) => { st.document.hidden = hidden; f.watch_absence(); return P; }, wait: s => { for (; s > 0; s--) { now += 1000; f.watch_absence(); } return P; }};
@@ -606,6 +606,17 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const B = panel().pos('F').hide().wait(12); B.said(); B.st.config.background_play = true;
     eq('AWAY: Background Play switched on meanwhile wakes it, a changed setting drops what waited, and a closed panel starts nothing', [B.wait(1).said(), (() => { const P = panel().pos('F').hide().wait(12); P.f.abandon_search(); P.said(); return P.hide(false).said(); })(), (() => { const P = panel().pos('F').hide().wait(12); P.f.abandon_search(); P.st.PANEL_BOOTED = false; P.said(); return P.hide(false).said(); })()],
         [['stop', 'position fen F', 'go infinite'], [], []]);
+    // five minutes: the engine is freed; `init` is its load, which searches the held position
+    const sends = [], long = (config, setup = () => {}) => { const P = panel(config, {initialize_engine: async () => { sends.push('init' + (P.st.wasm_search_held ? ' and search' : '')); P.st.engine_freed = false; }, native_bg_port: null, native_pending: new Map(), ENGINE_CLIENT: '7', chrome: {runtime: {sendMessage: m => { sends.push(m.cmd); }}}}).pos('F'); setup(P); return P.hide(); };
+    const seen = () => sends.splice(0), L = long().wait(299), before = seen(), at = L.wait(1) && seen();
+    eq('AWAY: after five minutes the engine is freed, once, with the ones beside it', [before, at, L.st.engine_freed, L.wait(900) && seen(), ['dispose_threat_human', 'ua_dispose'].map(n => L.st.log.filter(l => l === n).length)], [[], ['dispose'], true, [], [1, 1]]);
+    L.f.renew_engine_lease(); eq('AWAY: ...and its lease is not renewed', seen(), []);
+    L.said(); L.pos('G').pos('H'); eq('AWAY: ...a position that comes then sends nothing, and the engine loads with the search when the tab is back', [L.said(), L.hide(false) && seen(), L.wait(5) && seen()], [[], ['init and search'], []]);
+    const D = long({}, P => { P.f.abandon_search(); }).wait(300); seen(); eq('AWAY: ...a search that had ended is not run again', D.hide(false) && seen(), ['init']);
+    const wake = key => { const P = long().wait(300); seen(); P.st.config[key] = true; P.wait(1); return seen(); };
+    eq('AWAY: Autoplay or Background Play switched on meanwhile loads it too', [wake('autoplay'), wake('background_play')], [['init and search'], ['init and search']]);
+    eq('AWAY: with Autoplay or Background Play on, a native engine, or an engine still loading, nothing is freed', [long({autoplay: true}), long({background_play: true}), long({engine: 'sf-native'}), long({}, P => { P.st.wasm_engine_loading = true; })].map(P => (P.wait(900), P.st.engine_freed)), [false, false, false, false]);
+    const S = long().wait(300); seen(); S.f.stop_current_engine(); S.st.PANEL_BOOTED = false; seen(); eq('AWAY: a panel closed meanwhile loads nothing', S.hide(false).wait(2) && seen(), []);
 }
 // ---- which move Humanize ends up playing ----
 {
@@ -639,7 +650,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 part('ENGINE start', async () => {
     const settle = () => new Promise(r => setImmediate(r));
     const engine_world = (over = {}) => { const waits = [], sent = [], st = {log: [], console: {log() {}, warn() {}}, config: {...CONFIG, engine: 'stockfish-19-nnue', variant: 'chess', elo: 0, memory: 64, threads: 2}, engine: null, offscreen_engine: {uci: l => sent.push(l)}, Worker: class {}, ENGINE_CLIENT: '7', IS_CONTENT_SCRIPT: true, engine_lease: null,
-            engine_start: 0, wasm_engine_loading: false, wasm_search_held: false, search_active: false, pending_stops: 0, engine_loading_since: 0, last_init_engine: null, native_bg_port: null, native_pending: new Map(), last_eval: {fen: 'F'}, last_pos: {startFen: 'S', moves: 'm'}, analysed_push_key: 'K', is_remote: () => false, effective_multipv: () => 1,
+            engine_start: 0, wasm_engine_loading: false, engine_freed: false, wasm_search_held: false, search_active: false, pending_stops: 0, engine_loading_since: 0, last_init_engine: null, native_bg_port: null, native_pending: new Map(), last_eval: {fen: 'F'}, last_pos: {startFen: 'S', moves: 'm'}, analysed_push_key: 'K', is_remote: () => false, effective_multipv: () => 1,
             chrome: {runtime: {connect: ({name}) => { sent.push('port ' + name); return {onDisconnect: {addListener() {}}}; }, sendMessage: m => { if (m.ensureOffscreen) return new Promise(r => waits.push(r)); sent.push(m.cmd + (m.engine ? ' ' + m.engine : '')); }}}, ...over};
         return {st, waits, sent, ...world(['initialize_engine', 'ensure_offscreen_engine', 'hold_engine_lease', 'send_engine_uci', 'stop_current_engine', 'abandon_search', 'wasm_hash_mb', 'elo_range', 'elo_cap', 'elo_options', 'send_elo_options', 'WASM_ENGINES', 'ONE_PASS_ENGINES', 'NO_ELO_ENGINES', 'ELO_RANGE'], st)}; };
     const W = engine_world(), go = W.initialize_engine(); W.st.wasm_search_held = true; const early = [...W.sent]; W.waits[0](); await go;

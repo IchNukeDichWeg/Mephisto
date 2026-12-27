@@ -390,7 +390,8 @@ software did not change, the measurement did.
 - **Session Stats** - games, moves, the average delay each move really waited, and your accuracy across the session.
 - **Manual Mode** thinks indefinitely and plays only on your key. **Background Play** (off) defers moves that come due
   while the tab is hidden. With it off, an analysis on an in-browser engine pauses after ten seconds in a hidden tab
-  and goes on when you come back, so positions passed meanwhile get no evaluation.
+  and goes on when you come back, so positions passed meanwhile get no evaluation. After five minutes in a hidden tab
+  with Autoplay off too, the engine's memory is freed; it loads again, with a new hash, when you come back.
 - **Analysis Limit** ends a search no move waits for. With none set, an in-browser engine stops after 30 seconds on a
   position you only look at, and a native engine after 8. Manual Mode and Ponder go on. The slider goes up to No Limit;
   in the panel it stands where Search Time is, while the panel only analyses.
