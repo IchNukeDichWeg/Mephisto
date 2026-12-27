@@ -1,5 +1,6 @@
 // The real options.js on a stand-in page: its nav, #title, #content, the URL and the page loader.
 //   hash      the page it opens on
+//   stored    the settings store, as JSON strings
 //   hold      pages whose files do not arrive before release()
 //   world     more globals, or an existing vm context to run in
 //   elements  more elements, by id
@@ -7,11 +8,11 @@
 //   wrap      (load) => load: gets between options.js and the loader
 // `calls` lists every page built, `onInit(page, args)` says what is listed.
 const vm = require('vm');
-const {fs, ROOT, MephistoControls} = require('./logic/harness');
+const {fs, ROOT, MephistoControls, settings} = require('./logic/harness');
 
 const TITLES = {'settings/general': 'General Settings', 'settings/appearance': 'Appearance', analysis: 'Analysis', review: 'Game Review', about: 'About'};
 
-function optionsShell({hash = '#settings/general', hold = [], world = {}, doc = {}, elements = {}, wrap = (load) => load, onInit = (page) => page} = {}) {
+function optionsShell({hash = '#settings/general', stored = {}, hold = [], world = {}, doc = {}, elements = {}, wrap = (load) => load, onInit = (page) => page} = {}) {
     const heard = {doc: {}, win: {}}, calls = [], held = new Set(hold), waiting = [];
     const on = (map) => (type, f, o) => (map[type] ||= []).push(Object.assign(e => f(e), {capture: o === true || !!o?.capture}));
     const fire = (map, type, e = {}) => (map[type] || []).forEach(f => f(e));
@@ -41,7 +42,7 @@ function optionsShell({hash = '#settings/general', hold = [], world = {}, doc = 
     Object.assign(c, {console, setTimeout, clearTimeout, Promise, JSON, Array, requestAnimationFrame: () => 0, location: loc,
         history: {replaceState: (s, t, u) => { url = u; }},
         scrollTo() {}, matchMedia: () => ({matches: false, addEventListener() {}}),  MephistoControls: {...MephistoControls, wireTooltips() {}},
-        MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
+        MephistoConfig: Object.create(settings, {get: {value: (k) => stored[k] ?? null}, ready: {value: Promise.resolve()}, unread: {value: false}, themeIsDark: {value: () => false}}),
         chrome: {storage: {onChanged: {addListener() {}}}},
         MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, en) => en, errText: k => k},
         document: {addEventListener: on(heard.doc), documentElement: {classList: cls()},

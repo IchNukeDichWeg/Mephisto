@@ -5679,14 +5679,10 @@ let last_capture_square = null;
 // The timing values, read fresh from storage (options page and quick settings write there) so slider
 // edits apply to the next move; `!= null` keeps a legitimate 0.
 function fresh_timing(situation) {
-    const num = (key, fallback) => {
-        const v = JSON.parse(MephistoConfig.get(key));
-        return (v != null) ? v : fallback;
-    };
     // Situation first, then the clock cap: the cap is a ceiling a visible mate must not exceed.
     // One number each (owner call, migrated by __variance_folded): the wait is between the time and
     // twice it; the *_variance fields stay as the shape the pacing and the content script draw from.
-    const think = num('think_time', config.think_time), move = num('move_time', config.move_time);
+    const think = MephistoConfig.setting('think_time'), move = MephistoConfig.setting('move_time');
     const t = {think_time: think, think_variance: think, move_time: move, move_variance: move};
     // Human Move Times: a log-normal of the same average, handed on as a fixed number (variance 0) so
     // the shape is decided in one place.
@@ -6695,7 +6691,7 @@ let maia2_oppo_misses = 0;
 function maia2_oppo_page_gone() {
     if (!maia2_oppo_from_page || ++maia2_oppo_misses < 3) return;
     maia2_oppo_misses = 0;
-    set_maia2_oppo(JSON.parse(MephistoConfig.get('maia2_oppo_elo')) || 1500);
+    set_maia2_oppo(MephistoConfig.setting('maia2_oppo_elo'));
 }
 function show_maia2_oppo_source() {
     const el = PANEL_ROOT?.getElementById?.('qs_maia2_oppo_src');

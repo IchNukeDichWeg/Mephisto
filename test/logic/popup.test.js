@@ -5204,8 +5204,8 @@ print(json.dumps(r))`;
     const fn = (name) => declSrc(psrc, name) + '\n';
     const timing = (stored, human) => {
         const c = vm.createContext({JSON, Math, Number});
-        c.MephistoConfig = {get: (k) => (k in stored ? stored[k] : null)};
-        vm.runInContext(`var config = {think_time: 0, move_time: 400, human_times: ${!!human}}; function lognormal_ms(m) { return 'ln' + m; }
+        c.MephistoConfig = Object.create(settings, {get: {value: (k) => stored[k] ?? null}});
+        vm.runInContext(`var config = {human_times: ${!!human}}; function lognormal_ms(m) { return 'ln' + m; }
             function situational_timing(t) { return t; } function clock_pace_timing(t) { return t; }\n` + fn('fresh_timing'), c);
         return vm.runInContext('fresh_timing()', c);
     };
@@ -5213,6 +5213,8 @@ print(json.dumps(r))`;
     ok('SIMP-VAR: the timing draws up to the time itself on top (variance = time), whatever a stale variance key says',
        JSON.stringify(a) === '{"think_time":0,"think_variance":0,"move_time":400,"move_variance":400}'
        && JSON.stringify(b) === '{"think_time":600,"think_variance":600,"move_time":200,"move_variance":200}', [a, b]);
+    // it threw on every move, with Autoplay on
+    eq('SIMP-VAR: a time that was cut off in storage is the default', timing({think_time: '60"', move_time: '"'}), a);
     ok('SIMP-VAR: ...and Human Move Times draws its log-normal around the same 1.5x average', h.think_time === 'ln900' && h.think_variance === 0, h);
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const boot = async (stored) => {
@@ -5706,12 +5708,13 @@ print(json.dumps(r))`;
     const psrc = panelSource();
     const fnSrc = (head) => declSrc(psrc, headName(head)) + '\n';
     const sent = [];
+    let stored = '1700';
     const c = vm.createContext({config: {engine: 'maia2', maia3_elo: 1500, maia2_oppo_elo: 1900},
         search_multipv_set: 1, search_maia2_elos_set: null, one_pass_owed: 0, search_active: false,
         no_move_owed: () => false, away_ms: () => 0, AWAY_PAUSE_MS: 10000, wasm_hash_mb: () => 64, search_hash_set: 64, is_one_pass: () => true, send_wasm_go() {},
-        send_engine_uci: (l) => sent.push(l), MephistoConfig: {set() {}}, PANEL_ROOT: null,
-        push_config() {}, abandon_search() {}, last_eval: {fen: 'x'}, maia2_oppo_from_page: false, show_maia2_oppo_source() {}});
-    vm.runInContext(fnSrc('function maia2_turn_elos(our_turn) {') + fnSrc('function set_maia2_oppo(v, store = true) {')
+        send_engine_uci: (l) => sent.push(l), MephistoConfig: Object.create(settings, {set: {value() {}}, get: {value: () => stored}}), PANEL_ROOT: null,
+        push_config() {}, abandon_search() {}, last_eval: {fen: 'x'}, maia2_oppo_from_page: false, maia2_oppo_misses: 0, show_maia2_oppo_source() {}});
+    vm.runInContext(fnSrc('function maia2_turn_elos(our_turn) {') + fnSrc('function set_maia2_oppo(v, store = true) {') + fnSrc('function maia2_oppo_page_gone() {')
         + fnSrc('function start_wasm_search(search) {'), c);
     const run = (ours) => { sent.length = 0; c.start_wasm_search({fen: 'x', startFen: null, moves: '', our_turn: ours, want_multipv: 1}); return sent.filter(l => /Elo/.test(l)); };
     const opp = run(false);
@@ -5728,6 +5731,8 @@ print(json.dumps(r))`;
     const after = run(false);
     ok('MAIA-1: after the opponent rating changes, the next opponent-turn search re-sends the swapped pair',
        JSON.stringify(after) === JSON.stringify(['setoption name SelfElo value 2000', 'setoption name OppoElo value 1500']), after);
+    const gone = (own) => { stored = own; vm.runInContext('set_maia2_oppo(2200, false); maia2_oppo_page_gone(); maia2_oppo_page_gone(); maia2_oppo_page_gone()', c); return c.config.maia2_oppo_elo; };
+    eq('MAIA-1: a page that shows no rating any more gives the box its own number back, the default if that was cut off in storage', [gone('1700'), gone('17"')], [1700, 1500]);
     c.config.engine = 'maia3';
     ok('MAIA-1: other engines get no Elo setoption from the search gap', run(false).length === 0);
 }
@@ -5878,8 +5883,8 @@ print(json.dumps(r))`;
     const b = pop.indexOf('\n}\n', a) + 3;
     const store = {think_time: '1000', move_time: '400'};
     const run = (human) => {
-        const ctx = {MephistoConfig: {get: k => store[k] ?? 'null'},
-                     config: {think_time: 0, move_time: 0, human_times: human},
+        const ctx = {MephistoConfig: Object.create(settings, {get: {value: k => store[k] ?? null}}),
+                     config: {human_times: human},
                      lognormal_ms: m => Math.round(m * 1.03), situational_timing: t => t, clock_pace_timing: t => t};
         vm.createContext(ctx);
         vm.runInContext(pop.slice(a, b) + '\nthis.out = fresh_timing({});', ctx);

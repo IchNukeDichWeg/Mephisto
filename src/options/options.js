@@ -11,7 +11,7 @@ window.mephistoApplyTheme = applyTheme;
 
 // each page re-applies the language on render; this covers the shell and a live change
 async function applyLanguage(lang) {
-    await MephistoI18n.use(lang || JSON.parse(MephistoConfig.get('language') || '"en"'));
+    await MephistoI18n.use(lang || MephistoConfig.setting('language'));
     MephistoI18n.apply(document);
     document.documentElement.lang = MephistoI18n.lang;
     syncTabTitle();

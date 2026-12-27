@@ -5358,12 +5358,13 @@ const HK = (() => {
 // the static <title> read an English "Mephisto Options" on every page and in every language
 (async () => {
     const de = {'nav_settings/general': 'Allgemeine Einstellungen', nav_about: 'Über'};
-    let lang = 'en';
-    const I = {lang, use: async (l) => { I.lang = lang = l; }, t: (k, en) => lang === 'de' ? de[k] : en,
+    let lang = 'en', used = [];
+    const I = {lang, use: async (l) => { used.push(l); I.lang = lang = l; }, t: (k, en) => lang === 'de' ? de[k] : en,
         // rewrites #title from its data-i18n key, as the real one does
         apply() { const {title} = S; if (title.dataset.i18n && lang === 'de') title.innerText = de[title.dataset.i18n]; }};
-    const S = optionsShell({hash: '#about', world: {MephistoI18n: I}}), tab = () => S.c.document.title;
+    const S = optionsShell({hash: '#about', stored: {language: '"de'}, world: {MephistoI18n: I}}), tab = () => S.c.document.title;
     await S.settle();
+    eq('OPTIONS: a stored language that was cut off is English; it threw, and nothing after it ran', used, ['en']);
     eq('SHOT-SMALLPAGES-19: the options tab names the page, not "Mephisto Options"', tab(), 'Mephisto: About');
     await S.c.applyLanguage('de');
     const about = tab();
