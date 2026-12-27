@@ -17,7 +17,9 @@
 #
 # FULL     mephisto-<v>.zip          ~11 MB   everything EXCEPT the nets/models listed in
 #                                             src/offscreen/engine-assets.json. New installs use this.
-# UPDATE   mephisto-<v>-update.zip   ~6 MB    unchanged: everything except lib/engine, lib/ort, docs.
+# UPDATE   mephisto-<v>-update.zip   ~6 MB    the same without lib/engine and lib/ort.
+#
+# Both leave out what an install never reads (tests, tools, docs, store pictures): .gitattributes lists it.
 #
 # The nets (~1 GB of *.nnue / *.onnx) live on fixed assets releases instead -- `engines-v1` for the
 # Stockfish/Fairy nets, `models-v1` for the ONNX models -- built ONCE, when a net changes, by
@@ -134,11 +136,11 @@ SLIM_EXCLUDE=()
 while IFS= read -r p; do SLIM_EXCLUDE+=(":(exclude,glob)$p*"); done < <(node -e '
     const m = require("./'"$MANIFEST"'");
     for (const [name, e] of Object.entries(m.files)) console.log(`${e.dir}/${name}`);')
-UPDATE_EXCLUDE=(':(exclude)lib/engine/*' ':(exclude)lib/ort/*' ':(exclude)docs/*')
+UPDATE_EXCLUDE=(':(exclude)lib/engine/*' ':(exclude)lib/ort/*')
 
 echo "full   -> $OUT/mephisto-$V.zip   (slim: ${#SLIM_EXCLUDE[@]} nets/models left to the assets releases)"
 git archive --format=zip -9 --prefix="Mephisto-$V/" "$REF" -o "$OUT/mephisto-$V.zip" \
-    -- . "${SLIM_EXCLUDE[@]}" ':(exclude)docs/*'
+    -- . "${SLIM_EXCLUDE[@]}"
 
 echo "update -> $OUT/mephisto-$V-update.zip"
 git archive --format=zip -9 --prefix="Mephisto-$V/" "$REF" -o "$OUT/mephisto-$V-update.zip" \
@@ -168,6 +170,8 @@ for f in "${need[@]}"; do
     grep -Fq "Mephisto-$V/$f" "$listing_full" \
         || { echo "!! full archive is missing $f -- refusing to ship it"; exit 1; }
 done
+! grep -E "Mephisto-$V/(test|tools|docs)/" "$listing_upd" "$listing_full" >&2 \
+    || { echo "!! an archive carries tests, tools or docs -- the export-ignore list in .gitattributes did not apply"; exit 1; }
 ! grep -Fq "lib/engine/" "$listing_upd" \
     || { echo "!! update archive still contains lib/engine -- the exclusion did not apply"; exit 1; }
 # the slim full zip must still boot every engine: glue + wasm + the small tables stay bundled

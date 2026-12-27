@@ -247,6 +247,19 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
            /^exec "\$\(dirname "\$0"\)\/tools\/release\/release-zips\.sh" "\$@"$/m.test(sh) && !/git archive/.test(sh));
     }
 }
+// ---- what the release zips leave out (export-ignore in .gitattributes) is nothing the extension loads ----
+{
+    const left = [...fs.readFileSync(ROOT + '/.gitattributes', 'utf8').matchAll(/^(\S+) export-ignore$/gm)].map(m => m[1]);
+    eq('EXPORT-IGNORE: every entry starts at the root and names something that is there',
+       left.filter(p => !p.startsWith('/') || !fs.existsSync(ROOT + p)), []);
+    const files = (d) => fs.readdirSync(ROOT + '/' + d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? files(d + '/' + e.name) : [d + '/' + e.name]);
+    // comments name docs and tools; code does not. docs/ is only ever a link to GitHub
+    const code = ['manifest.json', ...files('src').filter(f => /\.(js|mjs|html|css)$/.test(f)), ...files('native-host').filter(f => !/\/(engines|__pycache__|test-[^/]*)/.test(f))]
+        .map(f => [f, fs.readFileSync(ROOT + '/' + f, 'utf8').replace(/^\s*(\/\/|#|\*|\/\*).*$/gm, '').replace(/https:\/\/github\.com\/\S*/g, '')]);
+    const names = left.map(p => p.replace(/^\//, '')).filter(p => !p.startsWith('.git'));
+    eq('EXPORT-IGNORE: no page, script or host names one of them',
+       code.flatMap(([f, text]) => names.filter(n => new RegExp('(^|[\'"`(/ ])' + n.replace(/[.]/g, '\\.')).test(text)).map(n => `${n} in ${f}`)), []);
+}
 // ---- NATIVEB-3 (audit 3.1.330): the README says where the public installers look for Tetrarch: beside the Mephisto folder ----
 {
     const readme = fs.readFileSync(ROOT + '/README.md', 'utf8'), ps1 = fs.readFileSync(ROOT + '/native-host/install-tetrarch.ps1', 'utf8');

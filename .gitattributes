@@ -10,6 +10,24 @@ lib/engine/stockfish-17-79/*.nnue -filter -diff -merge -text
 lib/engine/fairy-stockfish-14/nnue/*.nnue -filter -diff -merge -text
 lib/engine/fairy-stockfish-14-large/nnue/*.nnue -filter -diff -merge -text
 
-# README screenshots: they belong on GitHub, not inside the installed extension --
-# keep them out of the release zip (git archive honours export-ignore).
-docs/ export-ignore
+# What an installed extension never reads: left out of both release zips (git archive obeys export-ignore,
+# and so do the "Source code" archives GitHub makes). A pattern without the leading / would match in lib/ too.
+/docs/ export-ignore
+/test/ export-ignore
+/tools/ export-ignore
+/.github/ export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/release-zips.sh export-ignore
+/test_popup_logic.js export-ignore
+/native-host/test-hung-engine.py export-ignore
+/native-host/test-supersede.py export-ignore
+# store pictures and the README's banner, which loads from GitHub
+/res/chrome-web-store.png export-ignore
+/res/firefox_web_store.png export-ignore
+/res/mephisto_banner_lowercase.png export-ignore
+/res/mephisto_banner_uppercase.png export-ignore
+/res/mephisto_stack_lowercase.png export-ignore
+/res/mephisto_stack_uppercase.png export-ignore
+/res/puzzle_rush_demo.gif export-ignore
+/res/puzzle_rush_flex.png export-ignore
