@@ -102,6 +102,7 @@ document.addEventListener('DOMContentLoaded', function () {
         toc = document.getElementById('toc');
         placeContents(navEntry);
         showContents();
+        navEntry.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
         scrollTo(0, 0);
 
         for (const sheet of document.getElementsByClassName('page-stylesheet')) sheet.disabled = true;

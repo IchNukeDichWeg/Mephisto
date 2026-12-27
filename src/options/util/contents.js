@@ -7,8 +7,10 @@ const idOf = (a) => a.getAttribute('href').slice(1);
 
 function mark(id) {
     for (const a of links()) {
-        if (idOf(a) === id) a.setAttribute('aria-current', 'true');
-        else a.removeAttribute('aria-current');
+        if (idOf(a) === id) {
+            a.setAttribute('aria-current', 'true');
+            a.scrollIntoView?.({block: 'nearest', inline: 'nearest'});   // the bar of a narrow window is wider than it
+        } else a.removeAttribute('aria-current');
     }
 }
 

@@ -72,9 +72,10 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 #nav-mobile li a { display: block; border-radius: 4px; font-size: var(--fs-m); color: var(--mp-dim); }
 #nav-mobile li a:hover { background: var(--mp-hair); color: var(--mp-text); }
 #nav-mobile a[data-page] { padding: 0 12px; line-height: 36px; }
-#nav-mobile a[data-page][aria-current] { background: var(--mp-on-soft); color: var(--mp-text); font-weight: 600; }/* the open page's contents, on a line of their own that turns green beside the section shown */
+#nav-mobile a[data-page][aria-current] { background: var(--mp-on-soft); color: var(--mp-text); font-weight: 600; }
+/* the open page's contents, on a line of their own that turns green beside the section shown */
 #nav-mobile #toc { margin: 4px 0 8px 14px; border-left: 1px solid var(--mp-line); }
-#nav-mobile #toc a { margin-left: -1px; padding: 5px 8px 5px 12px; line-height: 18px; border-left: 2px solid transparent; border-radius: 0 4px 4px 0; }
+#nav-mobile #toc a { height: auto; margin-left: -1px; padding: 5px 8px 5px 12px; line-height: 18px; border-left: 2px solid transparent; border-radius: 0 4px 4px 0; }
 #nav-mobile #toc a[aria-current] { border-left-color: var(--mp-on); color: var(--mp-text); font-weight: 600; }
 #version { margin: auto 0 0; padding: 12px; color: var(--mp-mute); font-size: var(--fs-s); }
 
@@ -415,12 +416,30 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 @media (max-width: 1100px) {
     :root { --set-ctl-w: 217px; }
 }
-/* no room for two columns: the control drops under its label */
 @media (max-width: 760px) {
+    /* The sidebar is a bar at the top: the pages on one line, the open page's contents on a second. Each line
+       scrolls on its own. */
+    #nav-mobile { position: sticky; inset: 0 0 auto; flex-flow: row wrap; width: auto; padding: 0; overflow: visible; border-right: 0; border-bottom: 1px solid var(--mp-line); }
+    #logo-link { gap: 0; height: 44px; padding: 0 8px 0 16px; font-size: 0; }
+    #nav-mobile ul { display: flex; flex: 1 1 0; min-width: 0; align-items: center; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+    #nav-mobile .nav-gap { margin-top: 0; }
+    #nav-mobile #toc { flex-basis: 100%; margin: 0; padding: 0 8px; border-left: 0; border-top: 1px solid var(--mp-hair); }
+    #nav-mobile #toc a { margin: 0; padding: 8px 8px 6px; line-height: 20px; border-left: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+    #nav-mobile #toc a[aria-current] { border-bottom-color: var(--mp-on); }
+    #version { display: none; }   /* About says it */
+    #content { padding: 0 16px 32px; }
+    #options_notice { top: 45px; margin: 0 -16px; padding-left: 16px; }
+    body:has(#toc) #options_notice { top: 80px; }
+    [id] { scroll-margin-top: 90px; }
+}
+/* no room for two columns: a select drops under its label, a switch or a number still fits beside it */
+@media (max-width: 560px) {
     .set-row { row-gap: 4px; }
     .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) {
         flex: 1 1 100%;
         justify-content: flex-start;
     }
     .set-lbl { flex: 1 1 100%; }
+    .set-row:has(> .set-ctl > :is(.set-cb, .set-step)):not(:has(> .set-ctl > select)) > :is(.set-lbl, .set-ctl) { flex: 0 1 auto !important; }
+    .set-ctl { margin-inline-start: auto; }
 }

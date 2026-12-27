@@ -38,6 +38,13 @@ const toc = (...ids) => `<ul id="toc">${ids.map(i => `<li><a href="#${i}">${i}</
     eq('...a block that no longer exists falls back to the first', gone.shown(), ['basics']);
     ok('...and opening one the page does not have says so', gone.c.openSection('nothing') === false && gone.shown().join() === 'basics');
 }
+// ---- in a narrow window the contents are one line that scrolls sideways: the marked entry comes into it ----
+{
+    const p = page(toc('basics', 'timing') + '<section id="basics" data-tab="basics"></section><section id="timing" data-tab="timing"></section>'), seen = [];
+    for (const a of p.P.all.filter(e => e.attrs.href)) a.scrollIntoView = (how) => seen.push([a.attrs.href, how.block, how.inline]);
+    p.click('timing');
+    eq('contents: the entry that is marked is brought into view, and no further than that', seen, [['#timing', 'nearest', 'nearest']]);
+}
 // ---- while the search shows matches of every block, an entry goes to its own ----
 {
     const p = page('<div class="set-page filtering">' + toc('basics', 'timing') + '<section id="basics" data-tab="basics"></section><section id="timing" data-tab="timing"></section></div>',
