@@ -94,6 +94,8 @@ function tableProblems(tables) {
             if (typeof d[k] !== 'string' || !d[k].trim()) bad.push(`${lang}.json: ${k} is missing`);
             else if (parts(d[k], /\{\w+\}/g) !== parts(en[k], /\{\w+\}/g)) bad.push(`${lang}.json: ${k} has other {names} than en.json`);
             else if (parts(d[k], /<[^>]*>/g) !== parts(en[k], /<[^>]*>/g)) bad.push(`${lang}.json: ${k} has other html tags than en.json`);
+            // a figure that is gone means a sentence is gone. Only percentages: other numbers are often words ("four", "Fünfzig")
+            else if ((en[k].match(/\d+(?=%)/g) || []).some(n => !(d[k].match(/\d+/g) || []).includes(n))) bad.push(`${lang}.json: ${k} lacks a percentage of en.json`);
         }
         for (const k of Object.keys(d)) if (!(k in en)) bad.push(`${lang}.json: ${k} is not in en.json`);
         if (keys.every(k => k in d) && Object.keys(d).filter(k => k in en).join() !== keys.join()) bad.push(`${lang}.json: the keys are not in the order of en.json`);

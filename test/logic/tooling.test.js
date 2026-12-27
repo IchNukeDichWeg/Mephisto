@@ -330,10 +330,10 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
         ok('I18N: every text is in all 14 languages with the same {names} and tags, is used, and its English stands in src as in en.json', real.length === 0, real.slice(0, 20));
 
         // a small tree of its own: every fault is planted once and found by name
-        const en = {'panel.a': 'Depth {n}', 'panel.b': 'Bold <b>x</b>', 'panel.tip.c': 'Read & "go"'};
+        const en = {'panel.a': 'Depth {n}', 'panel.b': 'Bold <b>x</b>', 'panel.tip.c': 'Read & "go" 30%'};
         const families = ['hk.', 'set.arrow_color_', 'set.tip.arrow_color_', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.', 'piece.'].map(f => `'${f}' + x;`).join('\n');
         const js = families + "\nt('panel.a', 'Depth ' + '{n}', {n}); const T = {top: ['panel.a', 'Depth {n}'], b: 'panel.b', 'other name': 1};";
-        const page = '<p data-i18n-html="panel.b">Bold <b>x</b></p> <i data-i18n="panel.a" class="k"> Depth {n}\n </i><a data-i18n-tip="panel.tip.c" data-tooltip="Read &amp; &quot;go&quot;"></a>';
+        const page = '<p data-i18n-html="panel.b">Bold <b>x</b></p> <i data-i18n="panel.a" class="k"> Depth {n}\n </i><a data-i18n-tip="panel.tip.c" data-tooltip="Read &amp; &quot;go&quot; 30%"></a>';
         const found = (de, code = js, html = page) => problems({en, de}, {'/a.js': code, '/a.html': html}).join('; ');
         const without = (k) => Object.fromEntries(Object.entries(en).filter(([x]) => x !== k));
         const planted = {
@@ -342,6 +342,7 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
             'an empty text': found({...en, 'panel.a': ' '}),
             'a lost {name}': found({...en, 'panel.a': 'Tiefe'}),
             'a lost tag': found({...en, 'panel.b': 'Fett <b>x'}),
+            'a lost percentage': found({...en, 'panel.tip.c': 'Lies'}),
             'a key too many': found({...en, 'panel.z': 'x'}),
             'another order': found({...without('panel.a'), 'panel.a': 'Tiefe {n}'}),
             'other English at a call': found(en, js.replace("'{n}', {n}", "'{m}', {n}")),
@@ -361,6 +362,7 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
             'an empty text': 'de.json: panel.a is missing',
             'a lost {name}': 'de.json: panel.a has other {names} than en.json',
             'a lost tag': 'de.json: panel.b has other html tags than en.json',
+            'a lost percentage': 'de.json: panel.tip.c lacks a percentage of en.json',
             'a key too many': 'de.json: panel.z is not in en.json',
             'another order': 'de.json: the keys are not in the order of en.json',
             'other English at a call': "/a.js: the English of panel.a is not en.json's",
