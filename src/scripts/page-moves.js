@@ -2,7 +2,7 @@
 // made for, waits out the think, clicks or drags, picks the promotion piece and looks whether the move landed. A page
 // script: it shares one scope with content-script.js.
 
-let moving = false; // whether the content-script is performing a move
+let moving = false; // a move is being played: from beginMoving to endMoving
 
 // An automove from the panel: the checks a move must pass at arrival, then the clicks, by the message's shape.
 function playAutomove(response) {
@@ -96,7 +96,7 @@ function dropMovedOn(...trace) {
     repushAsResume(pushWhenSettled);
 }
 
-// ...the half turn that is ours to finish, and the move it was begun for
+// Trap Door (see trapDoorHalfTurn): the half turn that is ours to finish, and the move it was begun for.
 let trapDoorBegun = null;
 function ourTrapDoorHalfTurn(orientation) {
     const half = trapDoorHalfTurn(trapDoorShownMoves());

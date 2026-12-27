@@ -1,3 +1,7 @@
+// The page side of the extension: its start, the settings, the panel's messages, the hotkeys and the loop that sends each
+// new position to the panel. The page scripts before it in manifest.json do the rest, a subject each; all of them share
+// one scope, and each writes only its own variables.
+
 let site; // the site that the content-script was loaded on (lichess, chess.com, blitztactics.com)
 let config; // configuration pulled from popup
 let deferredWhileHidden = false; // an autoplay/premove was held because the tab wasn't focused/visible
@@ -371,8 +375,6 @@ function sendToPanel(msg) {
     try { return chrome.runtime.sendMessage(msg); } catch (e) { /* orphaned content-script after a reload */ }
 }
 
-// In-page overlay: the whole panel (popup.html) as a draggable floating window.
-
 // `k` is antichess, where a pawn may promote to a king; no other variant's engine prints one.
 const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/;
 // a four-player square, a1 to n14 (one letter, rank 1-14), as regex source: a 4PC square is 2 OR 3 characters
@@ -485,9 +487,6 @@ const NO_SCRAPE_MAX_RETRIES = 10; // 10 x 40ms = 400ms, then let the fallback po
 const NO_SCRAPE_STALL_PAD_MS = 10;
 let noScrapeRetries = 0;
 
-// A move was not played, and why: to the trace and to the panel ("it just does nothing" was the
-// least actionable report). The reason goes as {key, text, vars}: the content script has no locale,
-// so the panel translates it (English `text` is the fallback). A `piece` var is a letter (q/r/b/n).
 // No board to click on (a re-layout, a board swapped mid-move) dropped the move with nothing asking again:
 // the panel dedupes the unchanged position. A resume push a little later asks. Capped per board: ChessBase
 // and taketaketake read the position from the page's model while the click needs a geometry or canvas
@@ -502,6 +501,9 @@ function noBoardRepush() {
     setTimeout(() => { if (!moving && (key === null || lastPushKey === key)) repushAsResume(); }, NO_BOARD_RETRY_MS[noBoardRetry.n++]);
 }
 
+// A move was not played, and why: to the trace and to the panel ("it just does nothing" was the
+// least actionable report). The reason goes as {key, text, vars}: the content script has no locale,
+// so the panel translates it (English `text` is the fallback). A `piece` var is a letter (q/r/b/n).
 function dropMove(reason, ...trace) {
     bgLogAlways(...trace);
     try { sendToPanel({moveDropped: reason}); } catch (e) { /* panel not booted */ }
