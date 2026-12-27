@@ -455,7 +455,7 @@ function closePanel() {
 const variantFacts = () => ({variant: detectVariant(), href: location.href, stated: variantIsStated()});
 
 // Hotkeys land on the GAME page, so the listener lives here and hands the action to the panel
-// (do_hotkey in popup.js). Bindings and the combo rule live in config-store.js.
+// (do_hotkey in hotkeys.js). Bindings and the combo rule live in config-store.js.
 
 // A held key auto-repeats (~30 keydowns/s after ~0.5 s): each repeat used to run the action again,
 // so a held toggle ended in whatever state the count left it. Repeats never act; they stay swallowed

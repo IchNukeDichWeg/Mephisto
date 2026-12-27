@@ -22,5 +22,6 @@ const PANEL_FILES = [
     'src/popup/arrow-draw.js',
     'src/popup/second-opinion.js',
     'src/popup/position-check.js',
+    'src/popup/hotkeys.js',
     'src/popup/popup.js',
 ];
