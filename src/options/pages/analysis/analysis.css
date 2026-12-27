@@ -285,6 +285,7 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 /* --mp-dim on --mp-bg stays above 8:1 in both themes (--mp-line + #fff was 1.35:1 in light) */
 .an-pk-none { font-size: var(--fs-s); color: var(--mp-dim); }
 
+#an_match_games_out { overflow-x: auto; }   /* seven columns are wider than a phone-size column */
 .an-match-t { border-collapse: collapse; font-size: var(--fs-s); margin-top: 10px; width: 100%; }
 .an-match-t th, .an-match-t td { border-bottom: 1px solid var(--mp-hair); padding: 4px 8px; text-align: left;
                                  font-variant-numeric: tabular-nums; }

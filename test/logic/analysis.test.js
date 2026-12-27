@@ -3083,6 +3083,11 @@ globalThis.largeBoardTable = () => {
     ok('SHOT-ANALYSIS-3: ...the move arrows and the eval bar carry data-i18n-title, translated in all 14 locales',
        titled.every(Boolean) && evalTitle && !missing.length, [titled, evalTitle, missing.slice(0, 8)]);
 }
+// ---- in a 400 px window the match's table was 41 px wider than the page, which then scrolled sideways as a whole ----
+{
+    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    ok('the table of match games scrolls in its own box', /<table class="an-match-t">/.test(analysisSource()) && /#an_match_games_out\s*\{[^}]*overflow-x:\s*auto/.test(css));
+}
 // ---- the controls stand beside the board, or under it in a narrow window, and Load book beside its switch: no help sends the eye "below" ----
 {
     const dir = ROOT + '/src/i18n/locales/', BELOW = /\b(below|under it|unten|hieronder|abajo|ci-dessous|sotto|abaixo|em baixo|poniżej)\b|ниже|aşağı|下(方|面|の|で|に)|아래|नीचे/i;
